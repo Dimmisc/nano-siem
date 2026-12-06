@@ -176,3 +176,8 @@ poetry.toml
 pyrightconfig.json
 target/nginx/default.conf
 target/ssh/sshd_config
+agent/file_offsets.json
+target/static/ssh_logs.txt
+target/static/nginx_logs.txt
+target/database/core/target.db
+file_offsets.json
