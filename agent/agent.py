@@ -7,7 +7,7 @@ import requests
 import signal
 # здесь мы инициализируем токен агента (его в идеале стоит проверять на эндпоинтах SOC) и url SOC
 AGENT_TOKEN = os.environ.get("AGENT_TOKEN", "web_agent1")
-SOC_URL = os.environ.get("SOC_URL", "http://localhost:8081/api2/logs")
+SOC_URL = os.environ.get("SOC_URL", "http://localhost:8001/api2/logs")
 
 HOSTNAME = socket.gethostname()
 
@@ -87,9 +87,11 @@ def tail_file(file_path: str, source: str):
             f"File {file_path} does not exist. Waiting for it to be created...")
         time.sleep(5)
     cur_pos = file_offsets.get_offset(file_path)
+
     if (stop_event.is_set()):
         return
     with open(file_path, "r") as f:
+
         f.seek(cur_pos)
         # цикл читает построчно файл логов, если есть лог, то добавляем в список, если нет, то проверяем, не был лли перезаписан файл (например, при ротации логов)
         while stop_event.is_set() == False:
@@ -146,6 +148,10 @@ def main():
     for thread in threads:
         thread.start()
     print("Agent started. Tailing files...")
+
+    for thread in threads:
+        thread.join()
+    print("Agent stopped. Exiting...")
 
 
 if __name__ == "__main__":
