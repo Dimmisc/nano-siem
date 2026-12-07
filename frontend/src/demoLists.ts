@@ -1,5 +1,5 @@
 import type { Alert } from './model';
-export interface LogEvent { id:string; time:string; source:string; ip:string; action:string; result:string; severity:'normal'|'critical'|'high'|'medium'|'low'; raw:string }
+export interface LogEvent { id:string; time:string; source:string; ip:string; action:string; result:string; severity:'normal'|'critical'|'high'|'medium'|'low'|'unknown'; raw:string }
 export const demoAlerts: (Alert & {source:string})[] = [
   {
     "id": "ALT-0248",
