@@ -39,16 +39,31 @@ class ConnectionManager:
         self.active_connections: set[WebSocket] = set()
 
     async def connect(self, websocket: WebSocket):
-        """Accepts and registers a new connection."""
+        """Accepts and registers a new connection.
+
+        Args:
+            websocket: WebSocket connection to register.
+        """
         await websocket.accept()
         self.active_connections.add(websocket)
 
     def disconnect(self, websocket: WebSocket):
-        """Removes a disconnected client."""
+        """Removes a disconnected client.
+
+        Args:
+            websocket: WebSocket connection to remove.
+        """
         self.active_connections.discard(websocket)
 
     async def send_alert(self, websocket: WebSocket, alert: dict):
-        """Sends an alert to a connected client."""
+        """Sends an alert to a connected client.
+
+        Removes the connection if delivery fails.
+
+        Args:
+            websocket: WebSocket connection receiving the alert.
+            alert: Security alert represented as a dictionary.
+        """
         try:
             await asyncio.wait_for(
                 websocket.send_json(alert),
@@ -66,7 +81,11 @@ class ConnectionManager:
                 )
 
     async def broadcast(self, alert: dict):
-        """Broadcasts an alert to all active clients."""
+        """Broadcasts an alert to all active clients.
+
+        Args:
+            alert: Security alert to distribute.
+        """
         connections = tuple(self.active_connections)
 
         await asyncio.gather(
@@ -78,7 +97,11 @@ manager = ConnectionManager()
 
 
 async def redis_alert_listener():
-    """Receives Redis alerts and forwards them to WebSocket clients."""
+    """Receives Redis alerts and forwards them to WebSocket clients.
+
+    Subscribes to the alert channel, validates JSON messages,
+    and reconnects after Redis connection errors.
+    """
     while True:
         try:
             async with redis_client.pubsub() as pubsub:
@@ -166,7 +189,13 @@ app.include_router(
 
 @app.websocket("/ws/alerts")
 async def websocket_alerts(websocket: WebSocket):
-    """Streams security alerts to connected clients."""
+    """Streams security alerts to connected clients.
+
+    Checks the browser origin and removes disconnected clients.
+
+    Args:
+        websocket: Incoming WebSocket connection.
+    """
     origin = websocket.headers.get("origin")
 
     if origin is not None and origin not in ALLOWED_ORIGINS:
