@@ -100,15 +100,6 @@ def tail_file(file_path: str, source: str):
                 batch_list.append(line.strip())
 
             else:
-                '''код для случая ротации логов'''
-            #     cur_file_size = os.path.getsize(file_path)
-            #     if cur_file_size < f.tell():
-            #         print(
-            #             f"File {file_path} was truncated. Resetting position to 0.")
-            #         f = open(file_path, "r")
-            #         f.seek(0)
-            #         file_offsets.set_offset(file_path, f.tell())
-
                 is_flush_time = (
                     # если прошёл определённый интервал времени, то отправляем батч на эндпоинт SOC (даже если не превышен BATCH_SIZE)
                     time.time()-last_batch_flush) >= BATCH_INTERVAL

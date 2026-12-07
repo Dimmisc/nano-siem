@@ -43,8 +43,12 @@
         });
 
         try {
-          const response = await fetch(`/api/login?${params}`);
+          const response = await fetch(`/api/login`,{
+            method:"POST",
+            body:params
+          });
           const data = await response.json();
+          console.log(data)
           status.textContent = data.message || data.detail;
           status.className = `status ${response.ok ? "success" : "error"}`;
         } catch {

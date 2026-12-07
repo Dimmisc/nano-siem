@@ -181,3 +181,6 @@ target/static/ssh_logs.txt
 target/static/nginx_logs.txt
 target/database/core/target.db
 file_offsets.json
+nginx_server/default.conf.pre-docker
+ssh_server/sshd_config.pre-docker
+docker_create.txt

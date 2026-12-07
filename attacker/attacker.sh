@@ -9,6 +9,7 @@ TARGET_PORT="${TARGET_PORT:-8080}"
 TARGET_SSH_PORT="${TARGET_SSH_PORT:-2222}"
 SSH_USER="${SSH_USER:-test_user}"             
 WORDLIST="${WORDLIST:-wordlists/wrong_passwords.txt}"
+TARGET_SSH_HOST="${TARGET_SSH_HOST:-127.0.0.1}"
 
 BASE_URL="http://${TARGET_HOST}:${TARGET_PORT}"
 
@@ -36,7 +37,7 @@ sleep 5
 
 echo "--- Шаг 4/4: перебор пароля по SSH (hydra) ---"
 hydra -l "${SSH_USER}" -P "${WORDLIST}" -t 4 -w 5 \
-  "ssh://${TARGET_HOST}:${TARGET_SSH_PORT}" || true
+  "ssh://${TARGET_SSH_HOST}:${TARGET_SSH_PORT}" || true
 
 echo
 echo "======================================================"
