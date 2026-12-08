@@ -1,0 +1,23 @@
+[project]
+name = "backend"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "asyncpg>=0.32.0",
+    "fastapi>=0.165.2",
+    "greenlet>=3.5.6",
+    "pydantic-settings>=2.16.4",
+    "python-dotenv>=1.2.4",
+    "redis>=8.2.0",
+    "sqlalchemy>=2.1.10",
+    "uvicorn>=0.55.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+    "sphinx>=9.1.1",
+]
+[tool.pytest.ini_options]
+pythonpath = ["."]
