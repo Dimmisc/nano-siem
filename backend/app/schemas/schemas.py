@@ -11,8 +11,20 @@ RuleIDType = Literal[
     "SSH_COMPROMISE",
     "WEB_SCAN",
     "VULN_PATH",
-    "SQLI",
 ]
+
+RawSourceType = Literal["nginx", "ssh", "nginx_access", "nginx_error", "ssh_auth"]
+EventSourceType = Literal["nginx_access", "nginx_error", "ssh_auth"]
+EventType = Literal[
+    "http_request",
+    "nginx_error",
+    "ssh_auth_failure",
+    "ssh_auth_success",
+    "ssh_invalid_user",
+    "ssh_disconnect",
+    "other",
+]
+SeverityType = Literal["low", "medium", "high", "critical"]
 
 LogLineStr = Annotated[str, Field(max_length=4096)]
 
@@ -22,12 +34,12 @@ class RawLogBatch(BaseModel):
 
     Attributes:
         hostname (str): Имя хоста-источника (от 1 до 64 символов).
-        source (str): Тип источника логов.
+        source (RawSourceType): Тип источника логов.
         logs (list[str]): Список необработанных строк логов (до 500 строк за пакет).
     """
 
     hostname: str = Field(default="target", min_length=1, max_length=64)
-    source: Literal["nginx", "ssh", "nginx_access", "nginx_error", "ssh_auth"]
+    source: RawSourceType
     logs: List[LogLineStr] = Field(..., max_length=500)
 
 
@@ -36,10 +48,15 @@ class EventCreate(BaseModel):
 
     Attributes:
         id (UUID): Идентификатор события.
-        ts (datetime): Время события из лога.
-        source (str): Нормализованный источник лога.
+        ts (datetime): Время события из лога (или время обработки при отсутствии в логе).
+        source (EventSourceType): Нормализованный источник лога.
+        event_type (EventType): Классифицированный тип события для правил детектора.
         host (str): Имя хоста (до 64 символов).
-        src_ip (str): Валидный IPv4 или IPv6 адрес клиента.
+        src_ip (str | None): Валидный IPv4 или IPv6 адрес клиента (если присутствует в логе).
+        src_port (int | None): Исходный TCP-порт клиента (1-65535), актуально для SSH.
+        username (str | None): Имя пользователя (SSH или HTTP Basic Auth).
+        auth_method (str | None): Способ аутентификации SSH (например, password, publickey).
+        message (str | None): Текст сообщения об ошибке (nginx_error) или детали события SSH.
         raw (str): Исходная строка лога длиной до 4096 символов.
         dedup_key (str): Ключ дедупликации (до 64 символов).
         method (str | None): HTTP-метод (до 16 символов).
@@ -53,34 +70,40 @@ class EventCreate(BaseModel):
 
     id: UUID = Field(default_factory=uuid4)
     ts: datetime
-    source: Literal["nginx_access", "nginx_error", "ssh_auth"]
+    source: EventSourceType
+    event_type: EventType
     host: str = Field(default="target", min_length=1, max_length=64)
-    src_ip: str
+    src_ip: Optional[str] = None
+    src_port: Optional[int] = Field(default=None, ge=1, le=65535)
+    username: Optional[str] = Field(default=None, max_length=128)
+    auth_method: Optional[str] = Field(default=None, max_length=32)
+    message: Optional[str] = None
     raw: str = Field(..., max_length=4096)
     dedup_key: str = Field(..., min_length=1, max_length=64)
     method: Optional[str] = Field(default=None, max_length=16)
     path: Optional[str] = None
     query: Optional[str] = None
-    status: Optional[int] = Field(None, ge=100, le=599)
+    status: Optional[int] = Field(default=None, ge=100, le=599)
     bytes: Optional[int] = Field(default=0, ge=0)
     user_agent: Optional[str] = None
     referer: Optional[str] = None
 
     @field_validator("src_ip")
     @classmethod
-    def validate_ip(cls, value: str) -> str:
+    def validate_ip(cls, value: Optional[str]) -> Optional[str]:
         """Проверяет корректность формата IPv4 или IPv6 адреса.
 
         Args:
-            value (str): Строковое представление IP-адреса.
+            value (str | None): Строковое представление IP-адреса или None.
 
         Returns:
-            str: Проверенный IP-адрес.
+            str | None: Проверенный IP-адрес или None.
 
         Raises:
             ValueError: Если строка не является корректным IP-адресом.
         """
-        ipaddress.ip_address(value)
+        if value is not None:
+            ipaddress.ip_address(value)
         return value
 
 
@@ -96,12 +119,26 @@ class EventResponse(EventCreate):
     model_config = ConfigDict(from_attributes=True)
 
 
+class ParsedLogBatch(BaseModel):
+    """Результат пакетного парсинга сырых логов.
+
+    Attributes:
+        events (list[EventCreate]): Список успешно распарсенных событий.
+        skipped (int): Количество пропущенных строк (пустые или без совпадения).
+        errors (int): Количество строк, вызвавших ошибку валидации или парсинга.
+    """
+
+    events: List[EventCreate] = Field(default_factory=list)
+    skipped: int = Field(default=0, ge=0)
+    errors: int = Field(default=0, ge=0)
+
+
 class AlertCreate(BaseModel):
     """Схема создания алерта детектором угроз.
 
     Attributes:
         rule_id (RuleIDType): Идентификатор правила детекции.
-        severity (str): Уровень критичности инцидента.
+        severity (SeverityType): Уровень критичности инцидента.
         src_ip (str): IP-адрес источника угрозы.
         title (str): Заголовок алерта (до 255 символов).
         description (str | None): Детальное описание.
@@ -109,11 +146,11 @@ class AlertCreate(BaseModel):
     """
 
     rule_id: RuleIDType
-    severity: Literal["low", "medium", "high", "critical"] = "medium"
+    severity: SeverityType = "medium"
     src_ip: str
     title: str = Field(..., min_length=1, max_length=255)
     description: Optional[str] = None
-    event_ids: List[UUID] = Field(default=[], max_length=50)
+    event_ids: List[UUID] = Field(default_factory=list, max_length=50)
 
     @field_validator("src_ip")
     @classmethod
@@ -139,7 +176,7 @@ class AlertResponse(BaseModel):
     Attributes:
         id (UUID): Уникальный идентификатор алерта.
         rule_id (RuleIDType): Идентификатор правила.
-        severity (str): Уровень критичности.
+        severity (SeverityType): Уровень критичности.
         src_ip (str): IP-адрес источника.
         title (str): Заголовок алерта.
         description (str | None): Описание.
@@ -153,12 +190,12 @@ class AlertResponse(BaseModel):
 
     id: UUID
     rule_id: RuleIDType
-    severity: Literal["low", "medium", "high", "critical"]
+    severity: SeverityType
     src_ip: str
     title: str
     description: Optional[str] = None
     count: int
-    event_ids: List[UUID] = []
+    event_ids: List[UUID] = Field(default_factory=list)
     status: Literal["new", "ack"]
     first_seen: datetime
     last_seen: datetime

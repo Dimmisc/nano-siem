@@ -1,19 +1,13 @@
-import re
-from datetime import datetime
-from typing import Optional, Dict, Any
-from app.schemas.event import EventCreate, RawLogItem
-
-
 import hashlib
 import re
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
 
-from app.schemas.event import EventCreate, EventType, RawLogItem
-
+from app.schemas.schemas import EventCreate, EventType
 
 SYSLOG_HEADER_PATTERN = re.compile(
-    r'^(?:(?P<timestamp>\d{4}-\d{2}-\d{2}T\S+|[A-Z][a-z]{2}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2})\s+'
+    r"^(?:(?P<timestamp>\d{4}-\d{2}-\d{2}T\S+|"
+    r"[A-Z][a-z]{2}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2})\s+"
     r'(?P<syslog_host>\S+)\s+sshd(?:\[\d+\])?:\s+)?(?P<message>.+)$'
 )
 
@@ -21,7 +15,8 @@ SSH_RULES: List[Tuple[EventType, re.Pattern]] = [
     (
         "ssh_auth_failure",
         re.compile(
-            r'^Failed (?P<auth_method>\S+) for (?P<is_invalid>invalid user )?(?P<user>\S+) '
+            r'^Failed (?P<auth_method>\S+) for '
+            r'(?P<is_invalid>invalid user )?(?P<user>\S+) '
             r'from (?P<ip>\S+) port (?P<port>\d+)'
         ),
     ),
@@ -35,7 +30,8 @@ SSH_RULES: List[Tuple[EventType, re.Pattern]] = [
     (
         "ssh_invalid_user",
         re.compile(
-            r'^Invalid user (?P<user>\S+) from (?P<ip>\S+) port (?P<port>\d+)'
+            r'^Invalid user (?P<user>\S+) from '
+            r'(?P<ip>\S+) port (?P<port>\d+)'
         ),
     ),
     (
@@ -48,7 +44,8 @@ SSH_RULES: List[Tuple[EventType, re.Pattern]] = [
     (
         "ssh_disconnect",
         re.compile(
-            r'^Received disconnect from (?P<ip>\S+) port (?P<port>\d+):\d+:\s*(?P<reason>.+)'
+            r'^Received disconnect from (?P<ip>\S+) '
+            r'port (?P<port>\d+):\d+:\s*(?P<reason>.+)'
         ),
     ),
     (
@@ -63,6 +60,20 @@ SSH_RULES: List[Tuple[EventType, re.Pattern]] = [
 
 
 def _parse_syslog_ts(ts_str: Optional[str]) -> datetime:
+    """Парсит метку времени SSH-лога или возвращает текущее время UTC.
+
+    Args:
+        ts_str: Метка времени в формате ISO 8601 или классическом
+            формате syslog.
+            Если значение None, используется текущее время UTC.
+
+    Returns:
+        Объект datetime с часовым поясом, приведённый к UTC.
+
+    Raises:
+        ValueError: Если метку времени распознанного формата невозможно
+            распарсить.
+    """
     now = datetime.now(timezone.utc)
     if not ts_str:
         return now
@@ -70,15 +81,38 @@ def _parse_syslog_ts(ts_str: Optional[str]) -> datetime:
     if "T" in ts_str:
         dt = datetime.fromisoformat(ts_str.replace("Z", "+00:00"))
         if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
+            return dt.replace(tzinfo=timezone.utc)
         return dt.astimezone(timezone.utc)
 
-    dt = datetime.strptime(f"{now.year} {clean_ts}", "%Y %b %d %H:%M:%S")
-    return dt.replace(tzinfo=timezone.utc)
+    clean_ts = " ".join(ts_str.split())
+    timestamp = datetime.strptime(
+        f"{now.year} {clean_ts}",
+        "%Y %b %d %H:%M:%S",
+    )
+    return timestamp.replace(tzinfo=timezone.utc)
 
 
-def parse_ssh_auth_log(item: RawLogItem) -> Optional[EventCreate]:
-    line = item.raw.strip()
+def parse_ssh_auth_log(
+    line: str,
+    host: str,
+    seq: int = 0,
+) -> Optional[EventCreate]:
+    """Парсит строку SSH-лога аутентификации или подключения.
+
+    Args:
+        line: Исходная строка syslog или SSH-лога аутентификации.
+        host: Имя хоста, связанное со строкой лога.
+        seq: Позиция строки в исходном пакете.
+
+    Returns:
+        Распарсенное событие или None, если строка пустая либо не
+        соответствует ожидаемому формату syslog.
+
+    Raises:
+        ValueError: Если метку времени или исходный порт невозможно
+            преобразовать.
+    """
+    line = line.strip()
     if not line:
         return None
 
@@ -99,18 +133,21 @@ def parse_ssh_auth_log(item: RawLogItem) -> Optional[EventCreate]:
             fields = match.groupdict()
             break
 
-    dedup_key = hashlib.sha256(
-        f"{item.host}:{item.source}:{line}".encode("utf-8")
-    ).hexdigest()
-
     port_str = fields.get("port")
     src_port = int(port_str) if port_str else None
 
+    dedup_key = hashlib.sha256(
+        (
+            f"{host}:ssh_auth:{seq}:{ts.strftime('%Y%m%d%H%M%S')}:{line}"
+            .encode("utf-8")
+        )
+    ).hexdigest()
+
     return EventCreate(
         ts=ts,
-        source=item.source,
+        source="ssh_auth",
         event_type=event_type,
-        host=item.host,
+        host=host,
         src_ip=fields.get("ip"),
         src_port=src_port,
         username=fields.get("user") or fields.get("auth_user"),
