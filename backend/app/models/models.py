@@ -1,7 +1,7 @@
 """ORM-модели таблиц PostgreSQL для хранения событий и алертов."""
 
 import uuid
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text, Index
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
@@ -101,3 +101,12 @@ class AlertEvent(Base):
 
     alert_id = Column(UUID(as_uuid=True), ForeignKey("alerts.id", ondelete="CASCADE"), primary_key=True)
     event_id = Column(UUID(as_uuid=True), ForeignKey("events.id", ondelete="CASCADE"), primary_key=True)
+
+
+OPEN_ALERT_INDEX = Index(
+    "uq_alerts_open_rule_ip",
+    Alert.rule_id,
+    Alert.src_ip,
+    unique=True,
+    postgresql_where=Alert.status == 'new',
+)
