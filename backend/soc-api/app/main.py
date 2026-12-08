@@ -1,3 +1,6 @@
+
+"""SOC API and real-time security alert delivery."""
+
 import asyncio
 import json
 import logging
@@ -11,12 +14,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from redis.exceptions import RedisError
 from sqlalchemy.engine import make_url
 
+# Load environment variables before initializing database clients.
 load_dotenv()
 
-from app.api import alerts, events, ingest
-from app.db import models
-from app.db.base import DATABASE_URL, Base, engine
-from app.redis_client import ALERT_CHANNEL, redis_client
+from app.api import alerts, events, ingest  # noqa: E402
+from app.db import models  # noqa: E402, F401
+from app.db.base import DATABASE_URL, Base, engine  # noqa: E402
+from app.redis_client import ALERT_CHANNEL, redis_client  # noqa: E402
 
 
 logger = logging.getLogger(__name__)
@@ -36,6 +40,7 @@ class ConnectionManager:
     """Manages active WebSocket connections."""
 
     def __init__(self):
+        """Initialize the set of active connections."""
         self.active_connections: set[WebSocket] = set()
 
     async def connect(self, websocket: WebSocket):
@@ -96,6 +101,34 @@ class ConnectionManager:
 manager = ConnectionManager()
 
 
+def validate_alert(alert: object) -> bool:
+    """Validates required fields of an incoming alert.
+
+    Args:
+        alert: Incoming notification from Redis.
+
+    Returns:
+        True if the notification is valid.
+    """
+    if not isinstance(alert, dict):
+        logger.warning("Alert must be a dictionary")
+        return False
+
+    alert_id = alert.get("id")
+    if not isinstance(alert_id, str) or not alert_id.strip():
+        logger.warning("Missing or invalid alert ID")
+        return False
+
+    severity = alert.get("severity")
+    allowed_severities = ("low", "medium", "high", "critical")
+
+    if severity not in allowed_severities:
+        logger.warning("Invalid alert severity")
+        return False
+
+    return True
+
+
 async def redis_alert_listener():
     """Receives Redis alerts and forwards them to WebSocket clients.
 
@@ -117,7 +150,7 @@ async def redis_alert_listener():
                         logger.warning("Invalid alert JSON")
                         continue
 
-                    if isinstance(alert, dict):
+                    if validate_alert(alert):
                         await manager.broadcast(alert)
 
         except (RedisError, OSError):
@@ -126,6 +159,7 @@ async def redis_alert_listener():
 
 
 async def init_db():
+    """Create the database and initialize its tables."""
     url = make_url(DATABASE_URL)
     db_name = url.database
 
@@ -151,6 +185,14 @@ async def init_db():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    """Manage application startup and shutdown.
+
+    Args:
+        app: FastAPI application instance.
+
+    Yields:
+        None while the application is running.
+    """
     await init_db()
     listener = asyncio.create_task(redis_alert_listener())
 

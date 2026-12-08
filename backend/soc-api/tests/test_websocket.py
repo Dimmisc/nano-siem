@@ -134,3 +134,26 @@ async def test_redis_listener(monkeypatch):
 
     pubsub.subscribe.assert_awaited_once_with(main.ALERT_CHANNEL)
     broadcast.assert_awaited_once_with(alert)
+@pytest.mark.parametrize(
+    "alert",
+    [
+        None,
+        [],
+        {},
+        {"id": "", "severity": "high"},
+        {"id": 123, "severity": "high"},
+        {"id": "test", "severity": "unknown"},
+        {"id": "test"},
+    ],
+)
+def test_invalid_alert_validation(alert):
+    assert main.validate_alert(alert) is False
+
+
+@pytest.mark.parametrize(
+    "severity",
+    ["low", "medium", "high", "critical"],
+)
+def test_valid_alert_validation(severity):
+    alert = {"id": "test", "severity": severity}
+    assert main.validate_alert(alert) is True
