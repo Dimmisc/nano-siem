@@ -16,8 +16,13 @@ class Event(Base):
         id (UUID): Уникальный идентификатор события.
         ts (datetime): Временная метка события из исходного лога.
         source (str): Источник лога (nginx_access, nginx_error, ssh_auth).
+        event_type (str): Классифицированный тип события для правил детектора.
         host (str): Имя хоста, с которого получен лог.
-        src_ip (str): IP-адрес источника события.
+        src_ip (str | None): IP-адрес источника события (если присутствует в логе).
+        src_port (int | None): Исходный TCP-порт клиента (актуально для SSH).
+        username (str | None): Имя пользователя (SSH или HTTP Basic Auth).
+        auth_method (str | None): Способ аутентификации SSH (password, publickey и т.д.).
+        message (str | None): Текст ошибки (nginx_error) или детали события SSH.
         raw (str): Исходная необработанная строка лога.
         dedup_key (str): Уникальный хеш для предотвращения дубликатов.
         method (str | None): HTTP-метод запроса.
@@ -36,8 +41,13 @@ class Event(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     ts = Column(DateTime(timezone=True), nullable=False, index=True)
     source = Column(String(32), nullable=False, index=True)
+    event_type = Column(String(32), nullable=False, index=True)
     host = Column(String(64), nullable=False, default="target")
-    src_ip = Column(String(45), nullable=False, index=True)
+    src_ip = Column(String(45), nullable=True, index=True)
+    src_port = Column(Integer, nullable=True)
+    username = Column(String(128), nullable=True, index=True)
+    auth_method = Column(String(32), nullable=True)
+    message = Column(Text, nullable=True)
     raw = Column(Text, nullable=False)
     dedup_key = Column(String(64), unique=True, nullable=False)
 
