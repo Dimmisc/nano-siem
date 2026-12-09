@@ -1,5 +1,5 @@
 
-"""SOC API and real-time security alert delivery."""
+"""API системы мониторинга и доставка уведомлений."""
 
 import asyncio
 import json
@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from redis.exceptions import RedisError
 from sqlalchemy.engine import make_url
 
-# Load environment variables before initializing database clients.
+# Загрузка окружения перед инициализацией клиентов.
 load_dotenv()
 
 from app.api import alerts, events, ingest  # noqa: E402
@@ -37,37 +37,37 @@ ALLOWED_ORIGINS = {
 
 
 class ConnectionManager:
-    """Manages active WebSocket connections."""
+    """Управляет активными подключениями WebSocket."""
 
     def __init__(self):
-        """Initialize the set of active connections."""
+        """Инициализирует множество активных подключений."""
         self.active_connections: set[WebSocket] = set()
 
     async def connect(self, websocket: WebSocket):
-        """Accepts and registers a new connection.
+        """Принимает и регистрирует новое подключение.
 
         Args:
-            websocket: WebSocket connection to register.
+            websocket: Подключение для регистрации.
         """
         await websocket.accept()
         self.active_connections.add(websocket)
 
     def disconnect(self, websocket: WebSocket):
-        """Removes a disconnected client.
+        """Удаляет отключившегося клиента.
 
         Args:
-            websocket: WebSocket connection to remove.
+            websocket: Подключение для удаления.
         """
         self.active_connections.discard(websocket)
 
     async def send_alert(self, websocket: WebSocket, alert: dict):
-        """Sends an alert to a connected client.
+        """Отправляет уведомление подключённому клиенту.
 
-        Removes the connection if delivery fails.
+        Удаляет подключение при ошибке доставки.
 
         Args:
-            websocket: WebSocket connection receiving the alert.
-            alert: Security alert represented as a dictionary.
+            websocket: Подключение получателя уведомления.
+            alert: Уведомление в виде словаря.
         """
         try:
             await asyncio.wait_for(
@@ -86,10 +86,10 @@ class ConnectionManager:
                 )
 
     async def broadcast(self, alert: dict):
-        """Broadcasts an alert to all active clients.
+        """Рассылает уведомление всем активным клиентам.
 
         Args:
-            alert: Security alert to distribute.
+            alert: Уведомление для рассылки.
         """
         connections = tuple(self.active_connections)
 
@@ -102,13 +102,13 @@ manager = ConnectionManager()
 
 
 def validate_alert(alert: object) -> bool:
-    """Validates required fields of an incoming alert.
+    """Проверяет обязательные поля уведомления.
 
     Args:
-        alert: Incoming notification from Redis.
+        alert: Входящее уведомление из Redis.
 
     Returns:
-        True if the notification is valid.
+        True, если уведомление корректно.
     """
     if not isinstance(alert, dict):
         logger.warning("Alert must be a dictionary")
@@ -130,10 +130,10 @@ def validate_alert(alert: object) -> bool:
 
 
 async def redis_alert_listener():
-    """Receives Redis alerts and forwards them to WebSocket clients.
+    """Получает уведомления Redis и передаёт их клиентам.
 
-    Subscribes to the alert channel, validates JSON messages,
-    and reconnects after Redis connection errors.
+    Подписывается на канал и проверяет сообщения JSON, восстанавливает
+    соединение при ошибках Redis.
     """
     while True:
         try:
@@ -159,7 +159,7 @@ async def redis_alert_listener():
 
 
 async def init_db():
-    """Create the database and initialize its tables."""
+    """Создаёт базу данных и инициализирует таблицы."""
     url = make_url(DATABASE_URL)
     db_name = url.database
 
@@ -185,13 +185,13 @@ async def init_db():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Manage application startup and shutdown.
+    """Управляет запуском и завершением приложения.
 
     Args:
-        app: FastAPI application instance.
+        app: Экземпляр приложения FastAPI.
 
     Yields:
-        None while the application is running.
+        None во время работы приложения.
     """
     await init_db()
     listener = asyncio.create_task(redis_alert_listener())
@@ -231,12 +231,12 @@ app.include_router(
 
 @app.websocket("/ws/alerts")
 async def websocket_alerts(websocket: WebSocket):
-    """Streams security alerts to connected clients.
+    """Передаёт уведомления подключённым клиентам.
 
-    Checks the browser origin and removes disconnected clients.
+    Проверяет Origin и удаляет отключившихся клиентов.
 
     Args:
-        websocket: Incoming WebSocket connection.
+        websocket: Входящее подключение WebSocket.
     """
     origin = websocket.headers.get("origin")
 

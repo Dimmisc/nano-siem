@@ -134,6 +134,8 @@ async def test_redis_listener(monkeypatch):
 
     pubsub.subscribe.assert_awaited_once_with(main.ALERT_CHANNEL)
     broadcast.assert_awaited_once_with(alert)
+
+
 @pytest.mark.parametrize(
     "alert",
     [
