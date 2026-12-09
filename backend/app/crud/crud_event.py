@@ -41,6 +41,41 @@ async def create_event(db: AsyncSession, event_in: EventCreate) -> Optional[Even
         raise
 
 
+async def create_events_batch(
+    db: AsyncSession,
+    events_in: List[EventCreate],
+) -> List[Event]:
+    """Массово сохраняет события в БД за один запрос, игнорируя дубликаты.
+
+    Args:
+        db (AsyncSession): Асинхронная сессия базы данных.
+        events_in (List[EventCreate]): Список валидированных событий после парсинга.
+
+    Returns:
+        List[Event]: Список реально созданных объектов Event (без отброшенных дубликатов).
+
+    Raises:
+        SQLAlchemyError: При ошибке выполнения транзакции в PostgreSQL.
+    """
+    if not events_in:
+        return []
+
+    try:
+        values = [event.model_dump() for event in events_in]
+        stmt = (
+            pg_insert(Event)
+            .values(values)
+            .on_conflict_do_nothing(index_elements=["dedup_key"])
+            .returning(Event)
+        )
+        result = await db.execute(stmt)
+        await db.commit()
+        return list(result.scalars().all())
+    except SQLAlchemyError:
+        await db.rollback()
+        raise
+
+
 async def get_events(
     db: AsyncSession,
     source: Optional[str] = None,
