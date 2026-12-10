@@ -1,7 +1,16 @@
 """ORM-модели таблиц PostgreSQL для хранения событий и алертов."""
 
 import uuid
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text, Index
+
+from sqlalchemy import (
+    Column,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
@@ -15,14 +24,21 @@ class Event(Base):
     Attributes:
         id (UUID): Уникальный идентификатор события.
         ts (datetime): Временная метка события из исходного лога.
-        source (str): Источник лога (nginx_access, nginx_error, ssh_auth).
-        event_type (str): Классифицированный тип события для правил детектора.
+        source (str): Источник лога
+            (nginx_access, nginx_error, ssh_auth).
+        event_type (str): Классифицированный тип события
+            для правил детектора.
         host (str): Имя хоста, с которого получен лог.
-        src_ip (str | None): IP-адрес источника события (если присутствует в логе).
-        src_port (int | None): Исходный TCP-порт клиента (актуально для SSH).
-        username (str | None): Имя пользователя (SSH или HTTP Basic Auth).
-        auth_method (str | None): Способ аутентификации SSH (password, publickey и т.д.).
-        message (str | None): Текст ошибки (nginx_error) или детали события SSH.
+        src_ip (str | None): IP-адрес источника события
+            (если присутствует в логе).
+        src_port (int | None): Исходный TCP-порт клиента
+            (актуально для SSH).
+        username (str | None): Имя пользователя
+            (SSH или HTTP Basic Auth).
+        auth_method (str | None): Способ аутентификации SSH
+            (password, publickey и т.д.).
+        message (str | None): Текст ошибки (nginx_error) или детали
+            события SSH.
         raw (str): Исходная необработанная строка лога.
         dedup_key (str): Уникальный хеш для предотвращения дубликатов.
         method (str | None): HTTP-метод запроса.
@@ -61,7 +77,11 @@ class Event(Base):
 
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
-    alerts = relationship("Alert", secondary="alert_events", back_populates="events")
+    alerts = relationship(
+        "Alert",
+        secondary="alert_events",
+        back_populates="events",
+    )
 
 
 class Alert(Base):
@@ -70,7 +90,8 @@ class Alert(Base):
     Attributes:
         id (UUID): Уникальный идентификатор алерта.
         rule_id (str): Идентификатор сработавшего правила детекции.
-        severity (str): Уровень критичности (low, medium, high, critical).
+        severity (str): Уровень критичности
+            (low, medium, high, critical).
         src_ip (str): IP-адрес злоумышленника.
         title (str): Краткий заголовок алерта.
         description (str | None): Подробное описание инцидента.
@@ -96,7 +117,11 @@ class Alert(Base):
     last_seen = Column(DateTime(timezone=True), server_default=func.now())
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
-    events = relationship("Event", secondary="alert_events", back_populates="events")
+    events = relationship(
+        "Event",
+        secondary="alert_events",
+        back_populates="alerts",
+    )
 
 
 class AlertEvent(Base):
@@ -109,8 +134,16 @@ class AlertEvent(Base):
 
     __tablename__ = "alert_events"
 
-    alert_id = Column(UUID(as_uuid=True), ForeignKey("alerts.id", ondelete="CASCADE"), primary_key=True)
-    event_id = Column(UUID(as_uuid=True), ForeignKey("events.id", ondelete="CASCADE"), primary_key=True)
+    alert_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("alerts.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    event_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("events.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
 
 
 OPEN_ALERT_INDEX = Index(
@@ -118,5 +151,5 @@ OPEN_ALERT_INDEX = Index(
     Alert.rule_id,
     Alert.src_ip,
     unique=True,
-    postgresql_where=Alert.status == 'new',
+    postgresql_where=Alert.status == "new",
 )

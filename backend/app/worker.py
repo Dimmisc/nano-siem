@@ -92,7 +92,9 @@ async def process_messages(
             for alert_data in alerts:
                 saved_alert = await create_or_update_alert(db, alert_data)
                 await db.commit()
-                alert_json = AlertResponse.model_validate(saved_alert).model_dump_json()
+                alert_json = AlertResponse.model_validate(
+                    saved_alert
+                ).model_dump_json()
                 await redis_client.publish(ALERT_CHANNEL, alert_json)
 
     return msg_ids
@@ -119,10 +121,12 @@ async def main() -> None:
 
             if not messages:
                 continue
-            
+
             msg_ids = await process_messages(messages, engine)
             if msg_ids:
-                await redis_client.xack(RAW_LOGS_STREAM, CONSUMER_GROUP, *msg_ids)
+                await redis_client.xack(
+                    RAW_LOGS_STREAM, CONSUMER_GROUP, *msg_ids
+                )
     finally:
         await redis_client.aclose()
 

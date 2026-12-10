@@ -3,6 +3,7 @@
 import logging
 import os
 from typing import Dict
+
 from fastapi import APIRouter, Header, HTTPException
 from redis.exceptions import RedisError
 
@@ -22,13 +23,14 @@ SOURCE_MAP: Dict[str, str] = {
 
 
 def normalize_source(source: str) -> str:
-    """Преобразует короткое имя источника агента в формат спецификации БД.
+    """Преобразует короткое имя источника агента в формат БД.
 
     Args:
         source (str): Исходное имя источника от агента.
 
     Returns:
-        str: Нормализованное имя источника (nginx_access, nginx_error или ssh_auth).
+        str: Нормализованное имя источника (nginx_access,
+            nginx_error или ssh_auth).
 
     Raises:
         ValueError: Если передан неизвестный тип источника.
@@ -43,18 +45,21 @@ async def ingest_logs(
     payload: RawLogBatch,
     x_agent_token: str | None = Header(default=None),
 ) -> Dict[str, str | int]:
-    """Принимает пакет сырых логов от агента и помещает их в Redis Stream.
+    """Принимает пакет сырых логов и кладёт их в Redis Stream.
 
     Args:
-        payload (RawLogBatch): Пакет строк логов с указанием хоста и источника.
-        x_agent_token (str | None): Токен авторизации агента из HTTP-заголовка.
+        payload (RawLogBatch): Пакет строк логов с хостом
+            и источником.
+        x_agent_token (str | None): Токен авторизации агента
+            из HTTP-заголовка.
 
     Returns:
-        dict[str, str | int]: Статус обработки и количество принятых строк.
+        Dict[str, str | int]: Статус обработки и число принятых
+            строк.
 
     Raises:
-        HTTPException: 500 если токен не настроен на сервере, 401 при неверном токене,
-            503 при недоступности Redis.
+        HTTPException: 500 если токен не настроен на сервере,
+            401 при неверном токене, 503 при сбое Redis.
     """
     expected_token = os.getenv("AGENT_TOKEN")
     if not expected_token:

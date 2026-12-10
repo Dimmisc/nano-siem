@@ -12,19 +12,22 @@ from app.models.models import Event
 from app.schemas.schemas import EventCreate
 
 
-async def create_event(db: AsyncSession, event_in: EventCreate) -> Optional[Event]:
-    """Сохраняет нормализованное событие в БД, безопасно игнорируя дубликаты.
+async def create_event(
+    db: AsyncSession,
+    event_in: EventCreate,
+) -> Optional[Event]:
+    """Сохраняет событие в БД, безопасно игнорируя дубликаты.
 
     Args:
         db (AsyncSession): Асинхронная сессия базы данных.
-        event_in (EventCreate): Валидированные данные события после парсинга.
+        event_in (EventCreate): Валидированные данные события.
 
     Returns:
-        Optional[Event]: Созданный объект Event или None, если запись с таким
-            dedup_key уже существует.
+        Optional[Event]: Созданный объект Event или None, если
+            запись с таким dedup_key уже существует.
 
     Raises:
-        SQLAlchemyError: При ошибке выполнения транзакции в PostgreSQL.
+        SQLAlchemyError: При ошибке транзакции в PostgreSQL.
     """
     try:
         stmt = (
@@ -45,14 +48,16 @@ async def create_events_batch(
     db: AsyncSession,
     events_in: List[EventCreate],
 ) -> List[Event]:
-    """Массово сохраняет события в БД за один запрос, игнорируя дубликаты.
+    """Массово сохраняет события в БД, игнорируя дубликаты.
 
     Args:
         db (AsyncSession): Асинхронная сессия базы данных.
-        events_in (List[EventCreate]): Список валидированных событий после парсинга.
+        events_in (List[EventCreate]): Список валидированных событий
+            после парсинга.
 
     Returns:
-        List[Event]: Список реально созданных объектов Event (без отброшенных дубликатов).
+        List[Event]: Список реально созданных объектов Event
+            (без отброшенных дубликатов).
 
     Raises:
         SQLAlchemyError: При ошибке выполнения транзакции в PostgreSQL.
@@ -105,7 +110,10 @@ async def get_events(
     return list(result.scalars().all())
 
 
-async def get_events_by_ids(db: AsyncSession, event_ids: List[UUID]) -> List[Event]:
+async def get_events_by_ids(
+    db: AsyncSession,
+    event_ids: List[UUID],
+) -> List[Event]:
     """Возвращает список событий по списку их идентификаторов.
 
     Args:

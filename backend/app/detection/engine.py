@@ -9,7 +9,12 @@ import yaml
 from pydantic import BaseModel, Field
 from redis.asyncio import Redis
 
-from app.schemas.schemas import AlertCreate, EventCreate, RuleIDType, SeverityType
+from app.schemas.schemas import (
+    AlertCreate,
+    EventCreate,
+    RuleIDType,
+    SeverityType,
+)
 
 
 class RuleMatchConfig(BaseModel):
@@ -30,15 +35,15 @@ class RuleConfig(BaseModel):
     title: str
     description: str
     match: RuleMatchConfig = Field(default_factory=RuleMatchConfig)
-    
+
     threshold: int = 1
     window_seconds: int = 60
     redis_key: Optional[str] = None
     unique_field: Optional[str] = None
-    
+
     require_prior_key: Optional[str] = None
     min_prior_count: int = 3
-    
+
     fields: List[str] = Field(default_factory=list)
     patterns: List[str] = Field(default_factory=list)
 
@@ -60,14 +65,24 @@ class RuleEngine:
                 continue
             self.rules.append(rule)
             if rule.patterns:
-                self._compiled[rule.id] = [re.compile(p) for p in rule.patterns]
+                self._compiled[rule.id] = [
+                    re.compile(p) for p in rule.patterns
+                ]
 
-    def _matches_filter(self, event: EventCreate, match_cfg: RuleMatchConfig) -> bool:
+    def _matches_filter(
+        self, event: EventCreate, match_cfg: RuleMatchConfig
+    ) -> bool:
         if match_cfg.source is not None and event.source != match_cfg.source:
             return False
-        if match_cfg.event_type is not None and event.event_type != match_cfg.event_type:
+        if (
+            match_cfg.event_type is not None
+            and event.event_type != match_cfg.event_type
+        ):
             return False
-        if match_cfg.statuses is not None and event.status not in match_cfg.statuses:
+        if (
+            match_cfg.statuses is not None
+            and event.status not in match_cfg.statuses
+        ):
             return False
         return True
 
@@ -101,7 +116,9 @@ class RuleEngine:
 
                 case "sequence":
                     if rule.require_prior_key:
-                        prior_key = rule.require_prior_key.format(src_ip=src_ip)
+                        prior_key = rule.require_prior_key.format(
+                            src_ip=src_ip
+                        )
                         prior_raw = await self.redis.get(prior_key)
                         prior_count = int(prior_raw) if prior_raw else 0
                         if prior_count >= rule.min_prior_count:
@@ -115,12 +132,16 @@ class RuleEngine:
                     if rule.unique_field:
                         val = getattr(event, rule.unique_field, None)
                         if val:
-                            key_tpl = rule.redis_key or f"scan:{rule.id}:{{src_ip}}"
+                            key_tpl = (
+                                rule.redis_key or f"scan:{rule.id}:{{src_ip}}"
+                            )
                             key = key_tpl.format(src_ip=src_ip)
-                            await self.redis.sadd(key, str(val))  
+                            await self.redis.sadd(key, str(val))
                             if await self.redis.ttl(key) == -1:
-                                await self.redis.expire(key, rule.window_seconds)
-                            unique_count = int(await self.redis.scard(key))  
+                                await self.redis.expire(
+                                    key, rule.window_seconds
+                                )
+                            unique_count = int(await self.redis.scard(key))
                             if unique_count >= rule.threshold:
                                 triggered_detail = (
                                     f"Уникальных значений ({rule.unique_field}): {unique_count} "
@@ -136,9 +157,7 @@ class RuleEngine:
                         decoded_val = unquote_plus(str(raw_val))
                         for pattern in compiled_patterns:
                             if pattern.search(decoded_val):
-                                triggered_detail = (
-                                    f"Совпадение в {field_name}: {decoded_val[:120]}"
-                                )
+                                triggered_detail = f"Совпадение в {field_name}: {decoded_val[:120]}"
                                 break
                         if triggered_detail:
                             break

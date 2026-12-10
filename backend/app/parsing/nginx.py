@@ -6,26 +6,26 @@ from typing import Optional
 from app.schemas.schemas import EventCreate
 
 NGINX_ACCESS_PATTERN = re.compile(
-    r'^(?P<ip>\S+)\s+'               # IP-адрес клиента
-    r'(?P<ident>\S+)\s+'             # ident (почти всегда "-")
-    r'(?P<user>\S+)\s+'              # имя авторизованного пользователя (Basic Auth)
-    r'\[(?P<timestamp>[^\]]+)\]\s+'  # дата и время запроса
-    r'"(?P<request>[^"]*)"\s+'       # строка HTTP-запроса
-    r'(?P<status>\d{3})\s+'          # HTTP-код ответа
-    r'(?P<bytes>\d+|-)\s+'           # размер ответа в байтах
-    r'"(?P<referer>[^"]*)"\s+'       # URL источника перехода
-    r'"(?P<user_agent>[^"]*)"'       # User-Agent клиента
+    r"^(?P<ip>\S+)\s+"  # IP-адрес клиента
+    r"(?P<ident>\S+)\s+"  # ident (почти всегда "-")
+    r"(?P<user>\S+)\s+"  # имя авторизованного пользователя (Basic Auth)
+    r"\[(?P<timestamp>[^\]]+)\]\s+"  # дата и время запроса
+    r'"(?P<request>[^"]*)"\s+'  # строка HTTP-запроса
+    r"(?P<status>\d{3})\s+"  # HTTP-код ответа
+    r"(?P<bytes>\d+|-)\s+"  # размер ответа в байтах
+    r'"(?P<referer>[^"]*)"\s+'  # URL источника перехода
+    r'"(?P<user_agent>[^"]*)"'  # User-Agent клиента
 )
 
 NGINX_ERROR_HEADER_PATTERN = re.compile(
-    r'^(?P<timestamp>\d{4}/\d{2}/\d{2}\s+\d{2}:\d{2}:\d{2})\s+'
-    r'\[(?P<level>\w+)\]\s+'
-    r'(?P<pid>\d+)#(?P<tid>\d+):\s+'
-    r'(?:\*(?P<conn_id>\d+)\s+)?'
-    r'(?P<rest>.+)$'
+    r"^(?P<timestamp>\d{4}/\d{2}/\d{2}\s+\d{2}:\d{2}:\d{2})\s+"
+    r"\[(?P<level>\w+)\]\s+"
+    r"(?P<pid>\d+)#(?P<tid>\d+):\s+"
+    r"(?:\*(?P<conn_id>\d+)\s+)?"
+    r"(?P<rest>.+)$"
 )
 
-CLIENT_PATTERN = re.compile(r',\s+client:\s+(?P<ip>[^,\s]+)')
+CLIENT_PATTERN = re.compile(r",\s+client:\s+(?P<ip>[^,\s]+)")
 REQUEST_PATTERN = re.compile(r',\s+request:\s+"(?P<request>[^"]*)"')
 
 

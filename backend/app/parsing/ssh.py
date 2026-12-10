@@ -8,52 +8,52 @@ from app.schemas.schemas import EventCreate, EventType
 SYSLOG_HEADER_PATTERN = re.compile(
     r"^(?:(?P<timestamp>\d{4}-\d{2}-\d{2}T\S+|"
     r"[A-Z][a-z]{2}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2})\s+"
-    r'(?P<syslog_host>\S+)\s+sshd(?:\[\d+\])?:\s+)?(?P<message>.+)$'
+    r"(?P<syslog_host>\S+)\s+sshd(?:\[\d+\])?:\s+)?(?P<message>.+)$"
 )
 
 SSH_RULES: List[Tuple[EventType, re.Pattern]] = [
     (
         "ssh_auth_failure",
         re.compile(
-            r'^Failed (?P<auth_method>\S+) for '
-            r'(?P<is_invalid>invalid user )?(?P<user>\S+) '
-            r'from (?P<ip>\S+) port (?P<port>\d+)'
+            r"^Failed (?P<auth_method>\S+) for "
+            r"(?P<is_invalid>invalid user )?(?P<user>\S+) "
+            r"from (?P<ip>\S+) port (?P<port>\d+)"
         ),
     ),
     (
         "ssh_auth_success",
         re.compile(
-            r'^Accepted (?P<auth_method>\S+) for (?P<user>\S+) '
-            r'from (?P<ip>\S+) port (?P<port>\d+)'
+            r"^Accepted (?P<auth_method>\S+) for (?P<user>\S+) "
+            r"from (?P<ip>\S+) port (?P<port>\d+)"
         ),
     ),
     (
         "ssh_invalid_user",
         re.compile(
-            r'^Invalid user (?P<user>\S+) from '
-            r'(?P<ip>\S+) port (?P<port>\d+)'
+            r"^Invalid user (?P<user>\S+) from "
+            r"(?P<ip>\S+) port (?P<port>\d+)"
         ),
     ),
     (
         "ssh_disconnect",
         re.compile(
-            r'^Disconnected from (?:(?:invalid )?user (?P<user>\S+) )?'
-            r'(?P<ip>\S+) port (?P<port>\d+)'
+            r"^Disconnected from (?:(?:invalid )?user (?P<user>\S+) )?"
+            r"(?P<ip>\S+) port (?P<port>\d+)"
         ),
     ),
     (
         "ssh_disconnect",
         re.compile(
-            r'^Received disconnect from (?P<ip>\S+) '
-            r'port (?P<port>\d+):\d+:\s*(?P<reason>.+)'
+            r"^Received disconnect from (?P<ip>\S+) "
+            r"port (?P<port>\d+):\d+:\s*(?P<reason>.+)"
         ),
     ),
     (
         "ssh_disconnect",
         re.compile(
-            r'^Connection closed by (?:(?:(?:invalid )?user (?P<user>\S+))|'
-            r'(?:authenticating user (?P<auth_user>\S+)))?\s*'
-            r'(?P<ip>\S+) port (?P<port>\d+)'
+            r"^Connection closed by (?:(?:(?:invalid )?user (?P<user>\S+))|"
+            r"(?:authenticating user (?P<auth_user>\S+)))?\s*"
+            r"(?P<ip>\S+) port (?P<port>\d+)"
         ),
     ),
 ]
@@ -138,8 +138,9 @@ def parse_ssh_auth_log(
 
     dedup_key = hashlib.sha256(
         (
-            f"{host}:ssh_auth:{seq}:{ts.strftime('%Y%m%d%H%M%S')}:{line}"
-            .encode("utf-8")
+            f"{host}:ssh_auth:{seq}:{ts.strftime('%Y%m%d%H%M%S')}:{line}".encode(
+                "utf-8"
+            )
         )
     ).hexdigest()
 

@@ -4,6 +4,7 @@ import ipaddress
 from datetime import datetime
 from typing import Annotated, List, Literal, Optional
 from uuid import UUID, uuid4
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 RuleIDType = Literal[
@@ -13,7 +14,13 @@ RuleIDType = Literal[
     "VULN_PATH",
 ]
 
-RawSourceType = Literal["nginx", "ssh", "nginx_access", "nginx_error", "ssh_auth"]
+RawSourceType = Literal[
+    "nginx",
+    "ssh",
+    "nginx_access",
+    "nginx_error",
+    "ssh_auth",
+]
 EventSourceType = Literal["nginx_access", "nginx_error", "ssh_auth"]
 EventType = Literal[
     "http_request",
@@ -33,9 +40,10 @@ class RawLogBatch(BaseModel):
     """Схема пакета сырых логов, поступающих от агента сбора.
 
     Attributes:
-        hostname (str): Имя хоста-источника (от 1 до 64 символов).
+        hostname (str): Имя хоста-источника (1–64 символа).
         source (RawSourceType): Тип источника логов.
-        logs (list[str]): Список необработанных строк логов (до 500 строк за пакет).
+        logs (list[str]): Список сырых строк логов
+            (до 500 строк за пакет).
     """
 
     hostname: str = Field(default="target", min_length=1, max_length=64)
@@ -48,21 +56,28 @@ class EventCreate(BaseModel):
 
     Attributes:
         id (UUID): Идентификатор события.
-        ts (datetime): Время события из лога (или время обработки при отсутствии в логе).
+        ts (datetime): Время события из лога (или время обработки
+            при отсутствии в логе).
         source (EventSourceType): Нормализованный источник лога.
-        event_type (EventType): Классифицированный тип события для правил детектора.
+        event_type (EventType): Классифицированный тип события
+            для правил детектора.
         host (str): Имя хоста (до 64 символов).
-        src_ip (str | None): Валидный IPv4 или IPv6 адрес клиента (если присутствует в логе).
-        src_port (int | None): Исходный TCP-порт клиента (1-65535), актуально для SSH.
-        username (str | None): Имя пользователя (SSH или HTTP Basic Auth).
-        auth_method (str | None): Способ аутентификации SSH (например, password, publickey).
-        message (str | None): Текст сообщения об ошибке (nginx_error) или детали события SSH.
+        src_ip (str | None): Валидный IPv4 или IPv6 адрес клиента
+            (если присутствует в логе).
+        src_port (int | None): Исходный TCP-порт клиента
+            (1–65535), актуально для SSH.
+        username (str | None): Имя пользователя
+            (SSH или HTTP Basic Auth).
+        auth_method (str | None): Способ аутентификации SSH
+            (например, password, publickey).
+        message (str | None): Текст сообщения об ошибке
+            (nginx_error) или детали события SSH.
         raw (str): Исходная строка лога длиной до 4096 символов.
         dedup_key (str): Ключ дедупликации (до 64 символов).
         method (str | None): HTTP-метод (до 16 символов).
         path (str | None): Путь запроса.
         query (str | None): Query-параметры запроса.
-        status (int | None): HTTP-статус код (100-599).
+        status (int | None): HTTP-статус код (100–599).
         bytes (int | None): Размер ответа в байтах.
         user_agent (str | None): User-Agent клиента.
         referer (str | None): Referer запроса.
@@ -94,7 +109,7 @@ class EventCreate(BaseModel):
         """Проверяет корректность формата IPv4 или IPv6 адреса.
 
         Args:
-            value (str | None): Строковое представление IP-адреса или None.
+            value (str | None): Строка с IP-адресом или None.
 
         Returns:
             str | None: Проверенный IP-адрес или None.
@@ -123,9 +138,12 @@ class ParsedLogBatch(BaseModel):
     """Результат пакетного парсинга сырых логов.
 
     Attributes:
-        events (list[EventCreate]): Список успешно распарсенных событий.
-        skipped (int): Количество пропущенных строк (пустые или без совпадения).
-        errors (int): Количество строк, вызвавших ошибку валидации или парсинга.
+        events (list[EventCreate]): Список успешно распарсенных
+            событий.
+        skipped (int): Количество пропущенных строк (пустые или
+            без совпадения).
+        errors (int): Количество строк с ошибкой валидации
+            или парсинга.
     """
 
     events: List[EventCreate] = Field(default_factory=list)
@@ -142,7 +160,8 @@ class AlertCreate(BaseModel):
         src_ip (str): IP-адрес источника угрозы.
         title (str): Заголовок алерта (до 255 символов).
         description (str | None): Детальное описание.
-        event_ids (list[UUID]): Список UUID связанных событий (до 50 штук).
+        event_ids (list[UUID]): Список UUID связанных событий
+            (до 50 штук).
     """
 
     rule_id: RuleIDType
@@ -181,7 +200,8 @@ class AlertResponse(BaseModel):
         title (str): Заголовок алерта.
         description (str | None): Описание.
         count (int): Количество срабатываний.
-        event_ids (list[UUID]): Список идентификаторов связанных событий.
+        event_ids (list[UUID]): Список идентификаторов связанных
+            событий.
         status (str): Текущий статус (new или ack).
         first_seen (datetime): Время первого события.
         last_seen (datetime): Время последнего события.

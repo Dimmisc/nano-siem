@@ -2,6 +2,7 @@
 
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
+
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
@@ -21,13 +22,13 @@ def test_normalize_source_positive():
 
 
 def test_normalize_source_negative():
-    """Проверяет выброс исключения при передаче неизвестного источника."""
+    """Проверяет исключение при неизвестном источнике."""
     with pytest.raises(ValueError):
         normalize_source("apache_unknown")
 
 
 def test_raw_log_batch_limits():
-    """Проверяет валидацию ограничений на длину hostname, строки и размер батча."""
+    """Проверяет лимиты длины hostname, строки и размера батча."""
     with pytest.raises(ValidationError):
         RawLogBatch(hostname="a" * 65, source="nginx", logs=["ok"])
 
@@ -43,6 +44,7 @@ def test_event_create_positive():
     event = EventCreate(
         ts=datetime.now(timezone.utc),
         source="nginx_access",
+        event_type="http_request",
         host="target",
         src_ip="203.0.113.7",
         raw="GET /index.html HTTP/1.1 200",
@@ -61,6 +63,7 @@ def test_event_create_invalid_ip():
         EventCreate(
             ts=datetime.now(timezone.utc),
             source="ssh_auth",
+            event_type="ssh_auth_failure",
             host="target",
             src_ip="999.999.1.1",
             raw="Failed password",
@@ -69,7 +72,7 @@ def test_event_create_invalid_ip():
 
 
 def test_alert_create_negative_rule():
-    """Проверяет отклонение алерта с несуществующим правилом детекции."""
+    """Проверяет отклонение алерта с несуществующим правилом."""
     with pytest.raises(ValidationError):
         AlertCreate(
             rule_id="INVALID_RULE",
@@ -80,13 +83,17 @@ def test_alert_create_negative_rule():
 
 
 def test_ingest_endpoint_unconfigured_token(monkeypatch):
-    """Проверяет возврат ошибки 500, если AGENT_TOKEN не задан на сервере."""
+    """Проверяет возврат 500, если AGENT_TOKEN не задан."""
     monkeypatch.delenv("AGENT_TOKEN", raising=False)
     with patch("app.main.init_db", new_callable=AsyncMock):
         with TestClient(app) as client:
             response = client.post(
                 "/api/v1/endpoints/log_ingest",
-                json={"hostname": "target", "source": "nginx", "logs": ["test line"]},
+                json={
+                    "hostname": "target",
+                    "source": "nginx",
+                    "logs": ["test line"],
+                },
                 headers={"X-Agent-Token": "any_token"},
             )
             assert response.status_code == 500
@@ -99,14 +106,18 @@ def test_ingest_endpoint_unauthorized(monkeypatch):
         with TestClient(app) as client:
             response = client.post(
                 "/api/v1/endpoints/log_ingest",
-                json={"hostname": "target", "source": "nginx", "logs": ["test line"]},
+                json={
+                    "hostname": "target",
+                    "source": "nginx",
+                    "logs": ["test line"],
+                },
                 headers={"X-Agent-Token": "wrong_token"},
             )
             assert response.status_code == 401
 
 
 def test_ingest_endpoint_success_preserves_whitespace(monkeypatch):
-    """Проверяет отправку в Redis, сохранение пробелов в raw и фильтрацию пустых строк."""
+    """Проверяет отправку в Redis, пробелы в raw и фильтр пустых."""
     monkeypatch.setenv("AGENT_TOKEN", "secret_test_token")
     mock_pipe = MagicMock()
     mock_pipe.execute = AsyncMock(return_value=[1])
@@ -118,7 +129,10 @@ def test_ingest_endpoint_success_preserves_whitespace(monkeypatch):
 
     with (
         patch("app.main.init_db", new_callable=AsyncMock),
-        patch("app.api.v1.endpoints.ingest.redis_client.pipeline", return_value=mock_cm),
+        patch(
+            "app.api.v1.endpoints.ingest.redis_client.pipeline",
+            return_value=mock_cm,
+        ),
     ):
         with TestClient(app) as client:
             response = client.post(
@@ -153,12 +167,19 @@ def test_ingest_endpoint_redis_failure(monkeypatch):
 
     with (
         patch("app.main.init_db", new_callable=AsyncMock),
-        patch("app.api.v1.endpoints.ingest.redis_client.pipeline", return_value=mock_cm),
+        patch(
+            "app.api.v1.endpoints.ingest.redis_client.pipeline",
+            return_value=mock_cm,
+        ),
     ):
         with TestClient(app) as client:
             response = client.post(
                 "/api/v1/endpoints/log_ingest",
-                json={"hostname": "target", "source": "ssh", "logs": ["Failed password"]},
+                json={
+                    "hostname": "target",
+                    "source": "ssh",
+                    "logs": ["Failed password"],
+                },
                 headers={"X-Agent-Token": "secret_test_token"},
             )
             assert response.status_code == 503
