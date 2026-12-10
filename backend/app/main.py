@@ -1,21 +1,161 @@
 """Точка входа FastAPI-приложения Nano-SIEM SOC API."""
 
-from contextlib import asynccontextmanager
+import asyncio
+import json
+import logging
+import os
+from contextlib import asynccontextmanager, suppress
 from typing import AsyncGenerator, Dict
 
 import asyncpg
 import uvicorn
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from redis.exceptions import RedisError
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.engine import make_url
 
 load_dotenv()
 
-from app.api.v1.api import api_router
-from app.core.redis_client import redis_client
-from app.db.base import DATABASE_URL, Base, engine
-from app.models import models  # noqa: F401
+from app.api.v1.api import api_router  # noqa: E402
+from app.core.redis_client import ALERT_CHANNEL, redis_client  # noqa: E402
+from app.db.base import DATABASE_URL, Base, engine  # noqa: E402
+from app.models import models  # noqa: E402, F401
+
+
+logger = logging.getLogger(__name__)
+
+ALLOWED_ORIGINS = {
+    origin.strip()
+    for origin in os.getenv(
+        "WS_ALLOWED_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173,"
+        "http://localhost:4173,http://127.0.0.1:4173",
+    ).split(",")
+    if origin.strip()
+}
+
+
+class ConnectionManager:
+    """Управляет активными подключениями WebSocket."""
+
+    def __init__(self):
+        """Инициализирует множество активных подключений."""
+        self.active_connections: set[WebSocket] = set()
+
+    async def connect(self, websocket: WebSocket):
+        """Принимает и регистрирует новое подключение.
+
+        Args:
+            websocket: Подключение для регистрации.
+        """
+        await websocket.accept()
+        self.active_connections.add(websocket)
+
+    def disconnect(self, websocket: WebSocket):
+        """Удаляет отключившегося клиента.
+
+        Args:
+            websocket: Подключение для удаления.
+        """
+        self.active_connections.discard(websocket)
+
+    async def send_alert(self, websocket: WebSocket, alert: dict):
+        """Отправляет уведомление подключённому клиенту.
+
+        Удаляет подключение при ошибке доставки.
+
+        Args:
+            websocket: Подключение получателя уведомления.
+            alert: Уведомление в виде словаря.
+        """
+        try:
+            await asyncio.wait_for(
+                websocket.send_json(alert),
+                timeout=5,
+            )
+        except (TimeoutError, RuntimeError, OSError, WebSocketDisconnect):
+            self.disconnect(websocket)
+
+            with suppress(
+                TimeoutError, RuntimeError, OSError, WebSocketDisconnect
+            ):
+                await asyncio.wait_for(
+                    websocket.close(code=1011),
+                    timeout=2,
+                )
+
+    async def broadcast(self, alert: dict):
+        """Рассылает уведомление всем активным клиентам.
+
+        Args:
+            alert: Уведомление для рассылки.
+        """
+        connections = tuple(self.active_connections)
+
+        await asyncio.gather(
+            *(self.send_alert(client, alert) for client in connections)
+        )
+
+
+manager = ConnectionManager()
+
+
+def validate_alert(alert: object) -> bool:
+    """Проверяет обязательные поля уведомления.
+
+    Args:
+        alert: Входящее уведомление из Redis.
+
+    Returns:
+        True, если уведомление корректно.
+    """
+    if not isinstance(alert, dict):
+        logger.warning("Alert must be a dictionary")
+        return False
+
+    alert_id = alert.get("id")
+    if not isinstance(alert_id, str) or not alert_id.strip():
+        logger.warning("Missing or invalid alert ID")
+        return False
+
+    severity = alert.get("severity")
+    allowed_severities = ("low", "medium", "high", "critical")
+
+    if severity not in allowed_severities:
+        logger.warning("Invalid alert severity")
+        return False
+
+    return True
+
+
+async def redis_alert_listener():
+    """Получает уведомления Redis и передаёт их клиентам.
+
+    Подписывается на канал и проверяет сообщения JSON, восстанавливает
+    соединение при ошибках Redis.
+    """
+    while True:
+        try:
+            async with redis_client.pubsub() as pubsub:
+                await pubsub.subscribe(ALERT_CHANNEL)
+
+                async for message in pubsub.listen():
+                    if message["type"] != "message":
+                        continue
+
+                    try:
+                        alert = json.loads(message["data"])
+                    except (ValueError, TypeError):
+                        logger.warning("Invalid alert JSON")
+                        continue
+
+                    if validate_alert(alert):
+                        await manager.broadcast(alert)
+
+        except (RedisError, OSError):
+            logger.exception("Redis connection lost")
+            await asyncio.sleep(2)
 
 
 async def init_db() -> None:
@@ -60,9 +200,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         None: Контекст работы запущенного приложения.
     """
     await init_db()
-    yield
-    await redis_client.aclose()
-    await engine.dispose()
+    listener = asyncio.create_task(redis_alert_listener())
+
+    try:
+        yield
+    finally:
+        listener.cancel()
+        with suppress(asyncio.CancelledError):
+            await listener
+        await redis_client.aclose()
+        await engine.dispose()
 
 
 app = FastAPI(title="Nano-SIEM SOC API", lifespan=lifespan)
@@ -85,6 +232,37 @@ async def health_check() -> Dict[str, str]:
         Dict[str, str]: Словарь со статусом сервиса.
     """
     return {"status": "ok"}
+
+
+@app.websocket("/ws/alerts")
+async def websocket_alerts(websocket: WebSocket):
+    """Передаёт уведомления подключённым клиентам.
+
+    Проверяет Origin и удаляет отключившихся клиентов.
+
+    Args:
+        websocket: Входящее подключение WebSocket.
+    """
+    origin = websocket.headers.get("origin")
+
+    if origin is not None and origin not in ALLOWED_ORIGINS:
+        await websocket.close(code=1008)
+        return
+
+    await manager.connect(websocket)
+
+    try:
+        while True:
+            message = await websocket.receive()
+
+            if message["type"] == "websocket.disconnect":
+                break
+
+    except WebSocketDisconnect:
+        pass
+
+    finally:
+        manager.disconnect(websocket)
 
 
 if __name__ == "__main__":

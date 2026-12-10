@@ -1,0 +1,140 @@
+services:
+  target-website:
+    build:
+      context: ./target
+      dockerfile: Dockerfile
+    container_name: target-website
+    command:
+      - uv
+      - run
+      - --frozen
+      - --no-sync
+      - uvicorn
+      - main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks:
+      - target-net
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/docs")
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+
+  nginx-server:
+    image: nginx:stable
+    container_name: target-nginx
+    command:
+      - /bin/sh
+      - -c
+      - |
+        if [ -L /var/log/nginx/access.log ]; then rm /var/log/nginx/access.log; fi
+        if [ -L /var/log/nginx/error.log ]; then rm /var/log/nginx/error.log; fi
+        touch /var/log/nginx/access.log /var/log/nginx/error.log
+        exec nginx -g 'daemon off;'
+    ports:
+      - "127.0.0.1:8081:80"
+    volumes:
+      - nginx-logs:/var/log/nginx
+      - ./nginx_server/default.conf:/etc/nginx/nginx.conf:ro
+    networks:
+      - target-net
+    depends_on:
+      target-website:
+        condition: service_healthy
+
+  ssh-server:
+    build:
+      context: ./ssh_server
+      dockerfile: Dockerfile
+    container_name: target-ssh
+    command:
+      - -D
+      - -E
+      - /var/log/ssh/auth.log
+      - -f
+      - /etc/ssh/sshd_config
+    environment:
+      SSH_USER_PASSWORD: "12345"
+    ports:
+      - "127.0.0.1:2222:22"
+    volumes:
+      - ssh-logs:/var/log/ssh
+    networks:
+      - target-net
+    depends_on:
+      target-website:
+        condition: service_started
+
+  attacker:
+    build:
+      context: ./attacker
+      dockerfile: Dockerfile
+    container_name: attacker
+    command:
+      - /app/attacker.sh
+    environment:
+      TARGET_HOST: target-nginx
+      TARGET_PORT: 80
+      TARGET_SSH_HOST: target-ssh
+      TARGET_SSH_PORT: "22"
+      WORDLIST: /app/wordlists/wrong_passwords.txt
+    networks:
+      - target-net
+    depends_on:
+      nginx-server:
+        condition: service_started
+      ssh-server:
+        condition: service_started
+    restart: "no"
+
+  agent:
+    build:
+      context: ./agent
+      dockerfile: Dockerfile
+    container_name: agent
+    working_dir: /var/lib/agent
+    command:
+      - python
+      - /app/agent.py
+    environment:
+      #раскомментировать и ввести путь к реальному эндпоинту SOC
+      #SOC_URL: endpoint_path
+      FILES: '[{"path":"/var/log/nginx/access.log","source":"nginx"},{"path":"/var/log/ssh/auth.log","source":"ssh"}]'
+
+    volumes:
+      - nginx-logs:/var/log/nginx:ro
+      - ssh-logs:/var/log/ssh:ro
+      - agent-state:/var/lib/agent
+    networks:
+      - target-net
+      #раскомментировать, когда будет создана общая Docker-сеть
+      # - soc-net
+
+    depends_on:
+      nginx-server:
+        condition: service_started
+      ssh-server:
+        condition: service_started
+
+networks:
+  target-net:
+    driver: bridge
+  #раскомментировать, когда будет создана общая Docker-сеть
+  # soc-net:
+  #   external: true
+  #   name: soc-net
+
+volumes:
+  nginx-logs:
+  ssh-logs:
+  agent-state:

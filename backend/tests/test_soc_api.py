@@ -48,6 +48,7 @@ def test_event_create_positive():
         host="target",
         src_ip="203.0.113.7",
         raw="GET /index.html HTTP/1.1 200",
+        event_type="http_request",
         dedup_key="test-hash-001",
         method="GET",
         path="/index.html",
