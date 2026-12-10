@@ -19,9 +19,7 @@ class UnknownEventIDs(ValueError):
     """Некоторые события, переданные детектором, отсутствуют в БД."""
 
 
-async def create_or_update_alert(
-    db: AsyncSession, alert_in: AlertCreate
-) -> Alert:
+async def create_or_update_alert(db: AsyncSession, alert_in: AlertCreate) -> Alert:
     """Атомарно агрегирует открытый алерт по rule_id и src_ip.
 
     Счётчик растёт на каждый вызов, критичность только повышается.
@@ -38,7 +36,6 @@ async def create_or_update_alert(
     Raises:
         UnknownEventIDs: Если часть event_ids не найдена в БД.
     """
-
     events = await get_events_by_ids(db, alert_in.event_ids)
     missing = set(alert_in.event_ids) - {event.id for event in events}
     if missing:
@@ -56,12 +53,8 @@ async def create_or_update_alert(
         index_where=text("status = 'new'"),
         set_={
             "count": Alert.count + 1,
-            "last_seen": func.greatest(
-                Alert.last_seen, func.clock_timestamp()
-            ),
-            "severity": case(
-                (escalates, stmt.excluded.severity), else_=Alert.severity
-            ),
+            "last_seen": func.greatest(Alert.last_seen, func.clock_timestamp()),
+            "severity": case((escalates, stmt.excluded.severity), else_=Alert.severity),
             "title": case((escalates, stmt.excluded.title), else_=Alert.title),
             "description": case(
                 (escalates, stmt.excluded.description), else_=Alert.description
@@ -71,13 +64,11 @@ async def create_or_update_alert(
     alert_id = (await db.execute(stmt)).scalar_one()
 
     # Upsert удерживает блокировку строки до commit: лимит связей
-    #также защищён от гонки.
+    # также защищён от гонки.
     existing_ids = set(
         (
             await db.scalars(
-                select(AlertEvent.event_id).where(
-                    AlertEvent.alert_id == alert_id
-                )
+                select(AlertEvent.event_id).where(AlertEvent.alert_id == alert_id)
             )
         ).all()
     )
@@ -87,10 +78,7 @@ async def create_or_update_alert(
         await db.execute(
             insert(AlertEvent)
             .values(
-                [
-                    {"alert_id": alert_id, "event_id": event_id}
-                    for event_id in new_ids
-                ]
+                [{"alert_id": alert_id, "event_id": event_id} for event_id in new_ids]
             )
             .on_conflict_do_nothing()
         )

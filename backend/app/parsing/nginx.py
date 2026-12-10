@@ -1,3 +1,5 @@
+"""Парсеры строк access- и error-журналов Nginx."""
+
 import hashlib
 import re
 from datetime import datetime, timezone
@@ -39,8 +41,8 @@ def _split_request(
             "GET /index?x=1 HTTP/1.1".
 
     Returns:
-        Кортеж с методом HTTP-запроса, URL-путём и строкой параметров.
-        Отсутствующие значения возвращаются как None.
+        tuple[Optional[str], Optional[str], Optional[str]]: Метод HTTP,
+            URL-путь и строка параметров. Отсутствующие значения равны None.
     """
     cleaned = raw_request.strip()
     if not cleaned or cleaned == "-":
@@ -69,7 +71,7 @@ def _make_dedup_key(host: str, source: str, line: str, seq: int = 0) -> str:
         seq: Позиция строки в исходном пакете.
 
     Returns:
-        Ключ дедупликации SHA-256 в шестнадцатеричной форме.
+        str: Ключ дедупликации SHA-256 в шестнадцатеричной форме.
     """
     payload = f"{host}:{source}:{seq}:{line}".encode("utf-8")
     return hashlib.sha256(payload).hexdigest()
@@ -88,8 +90,8 @@ def parse_nginx_access_log(
         seq: Позиция строки в исходном пакете.
 
     Returns:
-        Распарсенное событие или None, если строка пустая либо не
-        соответствует ожидаемому формату access-лога.
+        Optional[EventCreate]: Распарсенное событие или None, если строка
+            пустая либо не соответствует формату access-лога.
 
     Raises:
         ValueError: Если метку времени или числовое поле невозможно
@@ -142,8 +144,8 @@ def parse_nginx_error_log(
         seq: Позиция строки в исходном пакете.
 
     Returns:
-        Распарсенное событие или None, если строка пустая либо не
-        соответствует ожидаемому формату error-лога.
+        Optional[EventCreate]: Распарсенное событие или None, если строка
+            пустая либо не соответствует формату error-лога.
 
     Raises:
         ValueError: Если метку времени лога невозможно преобразовать.
@@ -208,8 +210,8 @@ def parse_nginx_auto_log(
         seq: Позиция строки в исходном пакете.
 
     Returns:
-        Распарсенное событие или None, если строка не соответствует
-        поддерживаемому формату.
+        Optional[EventCreate]: Распарсенное событие или None, если строка
+            не соответствует поддерживаемому формату.
     """
     stripped = line.lstrip()
     if NGINX_ERROR_HEADER_PATTERN.match(stripped):

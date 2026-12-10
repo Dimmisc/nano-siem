@@ -2,11 +2,11 @@
 
 import asyncio
 import os
-from typing import cast
 from typing import Any, cast
 
 from pydantic import ValidationError
-from redis.exceptions import ResponseError, TimeoutError as RedisTimeoutError
+from redis.exceptions import ResponseError
+from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from app.core.redis_client import ALERT_CHANNEL, RAW_LOGS_STREAM, redis_client
 from app.crud.crud_alert import create_or_update_alert
@@ -22,7 +22,15 @@ RULES_PATH = os.getenv("RULES_PATH", "rules.yml")
 
 
 def _extract_messages(response: Any) -> list[tuple[str, dict[str, str]]]:
-    """Извлекает список (msg_id, fields) из ответа xreadgroup (поддерживает RESP2 и RESP3)."""
+    """Извлекает сообщения из ответа Redis в форматах RESP2 и RESP3.
+
+    Args:
+        response (Any): Ответ метода Redis ``xreadgroup``.
+
+    Returns:
+        list[tuple[str, dict[str, str]]]: Пары идентификаторов и полей
+            сообщений.
+    """
     result: list[tuple[str, dict[str, str]]] = []
 
     if isinstance(response, dict):
@@ -43,7 +51,12 @@ def _extract_messages(response: Any) -> list[tuple[str, dict[str, str]]]:
 
 
 async def ensure_consumer_group() -> None:
-    """Создаёт Consumer Group для Redis Stream, если она ещё не существует."""
+    """Создаёт группу потребителей Redis Stream, если она отсутствует.
+
+    Raises:
+        ResponseError: Если Redis отклоняет создание группы по иной причине,
+            кроме существования группы.
+    """
     try:
         await redis_client.xgroup_create(
             name=RAW_LOGS_STREAM,
@@ -60,7 +73,15 @@ async def process_messages(
     messages: list[tuple[str, dict[str, str]]],
     engine: RuleEngine,
 ) -> list[str]:
-    """Парсит пачку сообщений из стрима, сохраняет события в БД и запускает детектор."""
+    """Парсит сообщения, сохраняет события и запускает детектор.
+
+    Args:
+        messages (list[tuple[str, dict[str, str]]]): Сообщения Redis Stream.
+        engine (RuleEngine): Движок проверки правил детекции.
+
+    Returns:
+        list[str]: Идентификаторы обработанных сообщений.
+    """
     msg_ids: list[str] = []
     events: list[EventCreate] = []
 
@@ -92,16 +113,14 @@ async def process_messages(
             for alert_data in alerts:
                 saved_alert = await create_or_update_alert(db, alert_data)
                 await db.commit()
-                alert_json = AlertResponse.model_validate(
-                    saved_alert
-                ).model_dump_json()
+                alert_json = AlertResponse.model_validate(saved_alert).model_dump_json()
                 await redis_client.publish(ALERT_CHANNEL, alert_json)
 
     return msg_ids
 
 
 async def main() -> None:
-    """Основной цикл чтения и обработки событий из Redis Stream."""
+    """Читает и обрабатывает события из Redis Stream."""
     await ensure_consumer_group()
     engine = RuleEngine(RULES_PATH, redis_client)
 
@@ -117,7 +136,7 @@ async def main() -> None:
                 )
             except RedisTimeoutError:
                 continue
-            
+
             if not response:
                 continue
 
@@ -128,9 +147,7 @@ async def main() -> None:
 
             msg_ids = await process_messages(messages, engine)
             if msg_ids:
-                await redis_client.xack(
-                    RAW_LOGS_STREAM, CONSUMER_GROUP, *msg_ids
-                )
+                await redis_client.xack(RAW_LOGS_STREAM, CONSUMER_GROUP, *msg_ids)
     finally:
         await redis_client.aclose()
 

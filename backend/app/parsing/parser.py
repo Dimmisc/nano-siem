@@ -1,8 +1,10 @@
+"""Выбор парсеров и пакетная обработка сырых логов."""
+
 from typing import Callable, Dict, Optional
 
 from pydantic import ValidationError
 
-from app.parsing.nginx import parse_nginx_access_log, parse_nginx_error_log
+from app.parsing.nginx import parse_nginx_access_log, parse_nginx_error_log, parse_nginx_auto_log
 from app.parsing.ssh import parse_ssh_auth_log
 from app.schemas.schemas import (
     EventCreate,
@@ -14,9 +16,11 @@ from app.schemas.schemas import (
 ParserFunc = Callable[[str, str, int], Optional[EventCreate]]
 
 PARSERS: Dict[RawSourceType, ParserFunc] = {
+    "nginx": parse_nginx_auto_log,
     "nginx_access": parse_nginx_access_log,
-    "ssh_auth": parse_ssh_auth_log,
     "nginx_error": parse_nginx_error_log,
+    "ssh": parse_ssh_auth_log,
+    "ssh_auth": parse_ssh_auth_log,
 }
 
 
@@ -35,8 +39,8 @@ def parse_log(
         seq: Позиция строки в исходном пакете.
 
     Returns:
-        Распарсенное событие или None, если источник не поддерживается либо
-        строку не удалось распарсить.
+        Optional[EventCreate]: Распарсенное событие или None, если источник
+            не поддерживается либо строку не удалось распарсить.
     """
     parser = PARSERS.get(source)
     if parser is None:
@@ -52,8 +56,8 @@ def parse_batch(batch: RawLogBatch) -> ParsedLogBatch:
             строками логов.
 
     Returns:
-        Распарсенный пакет с успешными событиями, количеством пропущенных
-        строк и количеством ошибок валидации или преобразования.
+        ParsedLogBatch: Пакет с успешными событиями, количеством пропущенных
+            строк и количеством ошибок валидации или преобразования.
     """
     result = ParsedLogBatch()
 

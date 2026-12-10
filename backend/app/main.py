@@ -11,8 +11,8 @@ import asyncpg
 import uvicorn
 from dotenv import load_dotenv
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from redis.exceptions import RedisError
 from fastapi.middleware.cors import CORSMiddleware
+from redis.exceptions import RedisError
 from sqlalchemy.engine import make_url
 
 load_dotenv()
@@ -21,7 +21,6 @@ from app.api.v1.api import api_router  # noqa: E402
 from app.core.redis_client import ALERT_CHANNEL, redis_client  # noqa: E402
 from app.db.base import DATABASE_URL, Base, engine  # noqa: E402
 from app.models import models  # noqa: E402, F401
-
 
 logger = logging.getLogger(__name__)
 
@@ -38,37 +37,41 @@ ALLOWED_ORIGINS = {
 
 
 class ConnectionManager:
-    """Управляет активными подключениями WebSocket."""
+    """Управляет активными подключениями WebSocket.
 
-    def __init__(self):
+    Attributes:
+        active_connections (set[WebSocket]): Активные подключения клиентов.
+    """
+
+    def __init__(self) -> None:
         """Инициализирует множество активных подключений."""
         self.active_connections: set[WebSocket] = set()
 
-    async def connect(self, websocket: WebSocket):
+    async def connect(self, websocket: WebSocket) -> None:
         """Принимает и регистрирует новое подключение.
 
         Args:
-            websocket: Подключение для регистрации.
+            websocket (WebSocket): Подключение для регистрации.
         """
         await websocket.accept()
         self.active_connections.add(websocket)
 
-    def disconnect(self, websocket: WebSocket):
+    def disconnect(self, websocket: WebSocket) -> None:
         """Удаляет отключившегося клиента.
 
         Args:
-            websocket: Подключение для удаления.
+            websocket (WebSocket): Подключение для удаления.
         """
         self.active_connections.discard(websocket)
 
-    async def send_alert(self, websocket: WebSocket, alert: dict):
+    async def send_alert(self, websocket: WebSocket, alert: dict) -> None:
         """Отправляет уведомление подключённому клиенту.
 
         Удаляет подключение при ошибке доставки.
 
         Args:
-            websocket: Подключение получателя уведомления.
-            alert: Уведомление в виде словаря.
+            websocket (WebSocket): Подключение получателя уведомления.
+            alert (dict): Уведомление в виде словаря.
         """
         try:
             await asyncio.wait_for(
@@ -78,19 +81,17 @@ class ConnectionManager:
         except (TimeoutError, RuntimeError, OSError, WebSocketDisconnect):
             self.disconnect(websocket)
 
-            with suppress(
-                TimeoutError, RuntimeError, OSError, WebSocketDisconnect
-            ):
+            with suppress(TimeoutError, RuntimeError, OSError, WebSocketDisconnect):
                 await asyncio.wait_for(
                     websocket.close(code=1011),
                     timeout=2,
                 )
 
-    async def broadcast(self, alert: dict):
+    async def broadcast(self, alert: dict) -> None:
         """Рассылает уведомление всем активным клиентам.
 
         Args:
-            alert: Уведомление для рассылки.
+            alert (dict): Уведомление для рассылки.
         """
         connections = tuple(self.active_connections)
 
@@ -106,10 +107,10 @@ def validate_alert(alert: object) -> bool:
     """Проверяет обязательные поля уведомления.
 
     Args:
-        alert: Входящее уведомление из Redis.
+        alert (object): Входящее уведомление из Redis.
 
     Returns:
-        True, если уведомление корректно.
+        bool: True, если уведомление корректно.
     """
     if not isinstance(alert, dict):
         logger.warning("Alert must be a dictionary")
@@ -130,7 +131,7 @@ def validate_alert(alert: object) -> bool:
     return True
 
 
-async def redis_alert_listener():
+async def redis_alert_listener() -> None:
     """Получает уведомления Redis и передаёт их клиентам.
 
     Подписывается на канал и проверяет сообщения JSON, восстанавливает
@@ -242,7 +243,7 @@ async def websocket_alerts(websocket: WebSocket):
     Проверяет Origin и удаляет отключившихся клиентов.
 
     Args:
-        websocket: Входящее подключение WebSocket.
+        websocket (WebSocket): Входящее подключение WebSocket.
     """
     origin = websocket.headers.get("origin")
 

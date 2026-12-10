@@ -1,6 +1,7 @@
 """HTTP-эндпоинты для чтения событий безопасности."""
 
 from typing import List, Optional
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,5 +20,18 @@ async def list_events(
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
 ):
-    """Возвращает список событий с фильтрацией и пагинацией."""
-    return await get_events(db, source=source, src_ip=src_ip, limit=limit, offset=offset)
+    """Возвращает список событий с фильтрацией и пагинацией.
+
+    Args:
+        source (Optional[str]): Фильтр по источнику лога.
+        src_ip (Optional[str]): Фильтр по IP-адресу источника.
+        limit (int): Максимальное число возвращаемых записей.
+        offset (int): Смещение выборки.
+        db (AsyncSession): Асинхронная сессия базы данных.
+
+    Returns:
+        list[EventResponse]: Список найденных событий.
+    """
+    return await get_events(
+        db, source=source, src_ip=src_ip, limit=limit, offset=offset
+    )

@@ -1,3 +1,5 @@
+"""Парсер журналов аутентификации и подключения SSH."""
+
 import hashlib
 import re
 from datetime import datetime, timezone
@@ -68,7 +70,7 @@ def _parse_syslog_ts(ts_str: Optional[str]) -> datetime:
             Если значение None, используется текущее время UTC.
 
     Returns:
-        Объект datetime с часовым поясом, приведённый к UTC.
+        datetime: Объект с часовым поясом, приведённый к UTC.
 
     Raises:
         ValueError: Если метку времени распознанного формата невозможно
@@ -105,8 +107,8 @@ def parse_ssh_auth_log(
         seq: Позиция строки в исходном пакете.
 
     Returns:
-        Распарсенное событие или None, если строка пустая либо не
-        соответствует ожидаемому формату syslog.
+        Optional[EventCreate]: Распарсенное событие или None, если строка
+            пустая либо не соответствует формату syslog.
 
     Raises:
         ValueError: Если метку времени или исходный порт невозможно
@@ -137,11 +139,7 @@ def parse_ssh_auth_log(
     src_port = int(port_str) if port_str else None
 
     dedup_key = hashlib.sha256(
-        (
-            f"{host}:ssh_auth:{seq}:{ts.strftime('%Y%m%d%H%M%S')}:{line}".encode(
-                "utf-8"
-            )
-        )
+        (f"{host}:ssh_auth:{seq}:{ts.strftime('%Y%m%d%H%M%S')}:{line}".encode("utf-8"))
     ).hexdigest()
 
     return EventCreate(

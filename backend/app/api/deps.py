@@ -1,7 +1,9 @@
 """Зависимости FastAPI для внедрения в эндпоинты."""
 
 from typing import AsyncGenerator
+
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.db.base import AsyncSessionLocal
 
 

@@ -18,7 +18,13 @@ from app.schemas.schemas import (
 
 
 class RuleMatchConfig(BaseModel):
-    """Условия фильтрации событий, к которым применяется правило."""
+    """Условия фильтрации событий, к которым применяется правило.
+
+    Attributes:
+        source (str | None): Требуемый источник события.
+        event_type (str | None): Требуемый тип события.
+        statuses (list[int] | None): Допустимые HTTP-коды ответа.
+    """
 
     source: Optional[str] = None
     event_type: Optional[str] = None
@@ -26,7 +32,26 @@ class RuleMatchConfig(BaseModel):
 
 
 class RuleConfig(BaseModel):
-    """Схема одного правила детекции из rules.yml."""
+    """Схема одного правила детекции из файла YAML.
+
+    Attributes:
+        id (RuleIDType): Уникальный идентификатор правила.
+        enabled (bool): Признак активного правила.
+        type (Literal["threshold", "sequence", "unique_threshold",
+            "regex_any"]): Тип алгоритма детекции.
+        severity (SeverityType): Уровень критичности алерта.
+        title (str): Заголовок алерта.
+        description (str): Описание правила.
+        match (RuleMatchConfig): Условия фильтрации событий.
+        threshold (int): Порог срабатывания.
+        window_seconds (int): Размер временного окна в секундах.
+        redis_key (str | None): Пользовательский шаблон ключа Redis.
+        unique_field (str | None): Поле для подсчёта уникальных значений.
+        require_prior_key (str | None): Ключ счётчика предшествующих событий.
+        min_prior_count (int): Минимальное число предшествующих событий.
+        fields (list[str]): Поля для проверки регулярными выражениями.
+        patterns (list[str]): Регулярные выражения правила.
+    """
 
     id: RuleIDType
     enabled: bool = True
@@ -49,9 +74,25 @@ class RuleConfig(BaseModel):
 
 
 class RuleEngine:
-    """Асинхронный движок проверки нормализованных событий по YAML-правилам."""
+    """Проверяет нормализованные события по YAML-правилам.
+
+    Attributes:
+        redis (Redis): Клиент Redis для хранения счётчиков.
+        rules (list[RuleConfig]): Активные правила детекции.
+    """
 
     def __init__(self, rules_path: str, redis: Redis) -> None:
+        """Инициализирует движок и компилирует регулярные выражения.
+
+        Args:
+            rules_path (str): Путь к YAML-файлу с правилами.
+            redis (Redis): Асинхронный клиент Redis.
+
+        Raises:
+            OSError: Если файл правил недоступен для чтения.
+            yaml.YAMLError: Если YAML-файл содержит синтаксическую ошибку.
+            ValidationError: Если структура правила не соответствует схеме.
+        """
         self.redis = redis
         self.rules: List[RuleConfig] = []
         self._compiled: Dict[str, List[Pattern[str]]] = {}
@@ -65,13 +106,18 @@ class RuleEngine:
                 continue
             self.rules.append(rule)
             if rule.patterns:
-                self._compiled[rule.id] = [
-                    re.compile(p) for p in rule.patterns
-                ]
+                self._compiled[rule.id] = [re.compile(p) for p in rule.patterns]
 
-    def _matches_filter(
-        self, event: EventCreate, match_cfg: RuleMatchConfig
-    ) -> bool:
+    def _matches_filter(self, event: EventCreate, match_cfg: RuleMatchConfig) -> bool:
+        """Проверяет соответствие события фильтрам правила.
+
+        Args:
+            event (EventCreate): Нормализованное событие.
+            match_cfg (RuleMatchConfig): Настройки фильтрации.
+
+        Returns:
+            bool: True, если событие проходит все фильтры.
+        """
         if match_cfg.source is not None and event.source != match_cfg.source:
             return False
         if (
@@ -79,15 +125,19 @@ class RuleEngine:
             and event.event_type != match_cfg.event_type
         ):
             return False
-        if (
-            match_cfg.statuses is not None
-            and event.status not in match_cfg.statuses
-        ):
+        if match_cfg.statuses is not None and event.status not in match_cfg.statuses:
             return False
         return True
 
     async def evaluate(self, event: EventCreate) -> List[AlertCreate]:
-        """Проверяет одно событие по всем активным правилам и возвращает список алертов."""
+        """Проверяет событие по всем активным правилам.
+
+        Args:
+            event (EventCreate): Нормализованное событие для проверки.
+
+        Returns:
+            List[AlertCreate]: Список сработавших правил детекции.
+        """
         alerts: List[AlertCreate] = []
 
         if not event.src_ip:
@@ -116,9 +166,7 @@ class RuleEngine:
 
                 case "sequence":
                     if rule.require_prior_key:
-                        prior_key = rule.require_prior_key.format(
-                            src_ip=src_ip
-                        )
+                        prior_key = rule.require_prior_key.format(src_ip=src_ip)
                         prior_raw = await self.redis.get(prior_key)
                         prior_count = int(prior_raw) if prior_raw else 0
                         if prior_count >= rule.min_prior_count:
@@ -132,19 +180,16 @@ class RuleEngine:
                     if rule.unique_field:
                         val = getattr(event, rule.unique_field, None)
                         if val:
-                            key_tpl = (
-                                rule.redis_key or f"scan:{rule.id}:{{src_ip}}"
-                            )
+                            key_tpl = rule.redis_key or f"scan:{rule.id}:{{src_ip}}"
                             key = key_tpl.format(src_ip=src_ip)
                             await self.redis.sadd(key, str(val))
                             if await self.redis.ttl(key) == -1:
-                                await self.redis.expire(
-                                    key, rule.window_seconds
-                                )
+                                await self.redis.expire(key, rule.window_seconds)
                             unique_count = int(await self.redis.scard(key))
                             if unique_count >= rule.threshold:
                                 triggered_detail = (
-                                    f"Уникальных значений ({rule.unique_field}): {unique_count} "
+                                    f"Уникальных значений "
+                                    f"({rule.unique_field}): {unique_count} "
                                     f"за {rule.window_seconds}с"
                                 )
 
@@ -157,7 +202,9 @@ class RuleEngine:
                         decoded_val = unquote_plus(str(raw_val))
                         for pattern in compiled_patterns:
                             if pattern.search(decoded_val):
-                                triggered_detail = f"Совпадение в {field_name}: {decoded_val[:120]}"
+                                triggered_detail = (
+                                    f"Совпадение в {field_name}: {decoded_val[:120]}"
+                                )
                                 break
                         if triggered_detail:
                             break

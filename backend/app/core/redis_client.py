@@ -1,6 +1,7 @@
 """Модуль инициализации асинхронного клиента Redis."""
 
 import os
+
 import redis.asyncio as redis
 
 REDIS_URL: str = os.getenv("REDIS_URL", "redis://localhost:6379/0")
