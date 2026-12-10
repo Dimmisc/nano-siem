@@ -6,7 +6,7 @@ from typing import cast
 from typing import Any, cast
 
 from pydantic import ValidationError
-from redis.exceptions import ResponseError
+from redis.exceptions import ResponseError, TimeoutError as RedisTimeoutError
 
 from app.core.redis_client import ALERT_CHANNEL, RAW_LOGS_STREAM, redis_client
 from app.crud.crud_alert import create_or_update_alert
@@ -107,13 +107,17 @@ async def main() -> None:
 
     try:
         while True:
-            response = await redis_client.xreadgroup(
-                groupname=CONSUMER_GROUP,
-                consumername=CONSUMER_NAME,
-                streams={RAW_LOGS_STREAM: ">"},
-                count=100,
-                block=5000,
-            )
+            try:
+                response = await redis_client.xreadgroup(
+                    groupname=CONSUMER_GROUP,
+                    consumername=CONSUMER_NAME,
+                    streams={RAW_LOGS_STREAM: ">"},
+                    count=100,
+                    block=5000,
+                )
+            except RedisTimeoutError:
+                continue
+            
             if not response:
                 continue
 

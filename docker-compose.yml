@@ -107,8 +107,9 @@ services:
       - python
       - /app/agent.py
     environment:
+      AGENT_TOKEN: "super-secret-token"
       #раскомментировать и ввести путь к реальному эндпоинту SOC
-      #SOC_URL: endpoint_path
+      SOC_URL: http://soc-api:8000/api/v1/endpoints/log_ingest
       FILES: '[{"path":"/var/log/nginx/access.log","source":"nginx"},{"path":"/var/log/ssh/auth.log","source":"ssh"}]'
 
     volumes:
@@ -118,7 +119,7 @@ services:
     networks:
       - target-net
       #раскомментировать, когда будет создана общая Docker-сеть
-      # - soc-net
+      - soc-net
 
     depends_on:
       nginx-server:
@@ -126,15 +127,111 @@ services:
       ssh-server:
         condition: service_started
 
+  postgres:
+    image: postgres:16-alpine
+    container_name: soc-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: "1234"
+      POSTGRES_DB: soc_db
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    networks:
+      - soc-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d soc_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: soc-redis
+    ports:
+      - "127.0.0.1:6379:6379"
+    networks:
+      - soc-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  soc-api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: soc-api
+    command:
+      - uvicorn
+      - app.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+    ports:
+      - "127.0.0.1:8001:8000"   
+    environment:
+      AGENT_TOKEN: "super-secret-token"
+      DATABASE_URL: postgresql+asyncpg://postgres:1234@postgres:5432/soc_db
+      REDIS_URL: redis://redis:6379/0
+    networks:
+      - soc-net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  soc-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: soc-worker
+    command:
+      - python
+      - -m
+      - app.worker
+    volumes:
+      - ./backend/app/rules.yaml:/app/app/rules.yaml:ro
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:1234@postgres:5432/soc_db
+      REDIS_URL: redis://redis:6379/0
+      RULES_PATH: /app/app/rules.yaml
+    networks:
+      - soc-net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+
+  soc-frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: soc-frontend
+    ports:
+      - "127.0.0.1:3000:80"
+    networks:
+      - soc-net
+    depends_on:
+      soc-api:
+        condition: service_started
+
+
 networks:
   target-net:
     driver: bridge
-  #раскомментировать, когда будет создана общая Docker-сеть
-  # soc-net:
-  #   external: true
-  #   name: soc-net
+  soc-net:
+    driver: bridge
 
 volumes:
   nginx-logs:
   ssh-logs:
   agent-state:
+  pg-data:
