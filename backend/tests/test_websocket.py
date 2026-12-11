@@ -92,12 +92,11 @@ def test_invalid_origin(monkeypatch):
 
     client = TestClient(main.app)
 
-    with pytest.raises(WebSocketDisconnect) as error:
-        with client.websocket_connect(
-            "/ws/alerts",
-            headers={"origin": "https://untrusted.example"},
-        ):
-            pass
+    with pytest.raises(WebSocketDisconnect) as error, client.websocket_connect(
+        "/ws/alerts",
+        headers={"origin": "https://untrusted.example"},
+    ):
+        pass
 
     assert error.value.code == 1008
 
@@ -159,3 +158,22 @@ def test_invalid_alert_validation(alert):
 def test_valid_alert_validation(severity):
     alert = {"id": "test", "severity": severity}
     assert main.validate_alert(alert) is True
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:4173",
+    ],
+)
+def test_allowed_origin(origin):
+    """Проверяет разрешенные источники подключения."""
+    client = TestClient(main.app)
+
+    with client.websocket_connect(
+        "/ws/alerts",
+        headers={"origin": origin},
+    ):
+        pass
