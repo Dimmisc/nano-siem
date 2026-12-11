@@ -75,6 +75,9 @@ async def process_messages(
 ) -> list[str]:
     """Парсит сообщения, сохраняет события и запускает детектор.
 
+    Для событий с обнаруженной SQL-инъекцией тип сохранённого события
+    обновляется до ``sqli`` перед фиксацией транзакции.
+
     Args:
         messages (list[tuple[str, dict[str, str]]]): Сообщения Redis Stream.
         engine (RuleEngine): Движок проверки правил детекции.
@@ -103,14 +106,17 @@ async def process_messages(
 
     async with AsyncSessionLocal() as db:
         saved_orms = await create_events_batch(db, events)
-        saved_ids = {ev.id for ev in saved_orms}
+        saved_by_id = {str(ev.id): ev for ev in saved_orms}
 
         for event in events:
-            if event.id not in saved_ids:
+            orm_event = saved_by_id.get(str(event.id))
+            if orm_event is None:
                 continue
 
             alerts = await engine.evaluate(event)
             for alert_data in alerts:
+                if alert_data.rule_id == "SQLI":
+                    setattr(orm_event, "event_type", "sqli")
                 saved_alert = await create_or_update_alert(db, alert_data)
                 await db.commit()
                 alert_json = AlertResponse.model_validate(saved_alert).model_dump_json()
