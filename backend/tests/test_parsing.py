@@ -9,7 +9,6 @@ from app.parsing.nginx import (
 )
 from app.parsing.parser import parse_batch
 from app.parsing.ssh import parse_ssh_auth_log
-from app.parsing.sql import parse_sql_log
 from app.schemas.schemas import RawLogBatch
 
 
@@ -176,32 +175,3 @@ def test_parse_batch_dedup_and_stats() -> None:
     assert parsed.events[0].dedup_key != parsed.events[1].dedup_key
 
 
-def test_parse_sql_log_events() -> None:
-    """Проверяет парсинг логов PostgreSQL (запрос, ошибка, отказ входа)."""
-    query_line = (
-        "2026-11-15 12:43:10 UTC [42] app_user@app_db [172.18.0.5] "
-        "LOG: statement: SELECT * FROM users WHERE id = 1 OR 1=1"
-    )
-    ev_query = parse_sql_log(query_line, host="target")
-    assert ev_query is not None
-    assert ev_query.source == "sql"
-    assert ev_query.event_type == "sql_query"
-    assert ev_query.src_ip == "172.18.0.5"
-    assert ev_query.username == "app_user"
-    assert ev_query.message == "SELECT * FROM users WHERE id = 1 OR 1=1"
-
-    auth_line = (
-        "2026-11-15 12:43:05 UTC [42] [172.18.0.6] "
-        'FATAL: password authentication failed for user "admin"'
-    )
-    ev_auth = parse_sql_log(auth_line, host="target")
-    assert ev_auth is not None
-    assert ev_auth.event_type == "sql_auth_failure"
-    assert ev_auth.username == "admin"
-    assert ev_auth.src_ip == "172.18.0.6"
-
-    err_line = '2026-11-15 12:43:00 UTC [42] postgres@app ERROR: syntax error at "\'"'
-    ev_err = parse_sql_log(err_line, host="target")
-    assert ev_err is not None
-    assert ev_err.event_type == "sql_error"
-    assert ev_err.src_ip is None

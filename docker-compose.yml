@@ -19,6 +19,7 @@ services:
       - "127.0.0.1:8000:8000"
     networks:
       - target-net
+    profiles: ["target"] 
     healthcheck:
       test:
         - CMD
@@ -33,6 +34,7 @@ services:
   nginx-server:
     image: nginx:stable
     container_name: target-nginx
+    profiles: ["target"] 
     command:
       - /bin/sh
       - -c
@@ -57,6 +59,7 @@ services:
       context: ./ssh_server
       dockerfile: Dockerfile
     container_name: target-ssh
+    profiles: ["target"] 
     command:
       - -D
       - -E
@@ -88,13 +91,9 @@ services:
       TARGET_SSH_HOST: target-ssh
       TARGET_SSH_PORT: "22"
       WORDLIST: /app/wordlists/wrong_passwords.txt
+    profiles: ["attacker"] 
     networks:
       - target-net
-    depends_on:
-      nginx-server:
-        condition: service_started
-      ssh-server:
-        condition: service_started
     restart: "no"
 
   agent:
@@ -105,7 +104,7 @@ services:
     working_dir: /var/lib/agent
     command:
       - python
-      - /app/agent.py
+      - /app/agent/agent.py
     environment:
       AGENT_TOKEN: "super-secret-token"
       #раскомментировать и ввести путь к реальному эндпоинту SOC
@@ -120,7 +119,7 @@ services:
       - target-net
       #раскомментировать, когда будет создана общая Docker-сеть
       - soc-net
-
+    profiles: ["agent"] 
     depends_on:
       nginx-server:
         condition: service_started
@@ -145,6 +144,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
+    profiles: ["service"] 
 
   redis:
     image: redis:7-alpine
@@ -153,6 +153,7 @@ services:
       - "127.0.0.1:6379:6379"
     networks:
       - soc-net
+    profiles: ["service"] 
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -179,6 +180,7 @@ services:
       REDIS_URL: redis://redis:6379/0
     networks:
       - soc-net
+    profiles: ["service"] 
     depends_on:
       postgres:
         condition: service_healthy
@@ -208,6 +210,7 @@ services:
       redis:
         condition: service_healthy
     restart: unless-stopped
+    profiles: ["service"] 
 
 
   soc-frontend:
@@ -219,6 +222,7 @@ services:
       - "127.0.0.1:3000:80"
     networks:
       - soc-net
+    profiles: ["service"] 
     depends_on:
       soc-api:
         condition: service_started

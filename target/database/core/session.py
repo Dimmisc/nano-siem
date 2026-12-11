@@ -13,6 +13,10 @@ Base = declarative_base(cls=AsyncAttrs)
 
 
 class User(Base):
+    """Класс пользователя сайта-мишени.
+
+    Представляет пользователя в таблице базы данных.
+    """
     __tablename__ = "users"
     id = Column(Uuid(as_uuid=True), primary_key=True,
                 index=True, default=uuid.uuid4)
@@ -21,6 +25,11 @@ class User(Base):
 
 
 async def create_db_and_tables():
+    """Инициализация базы данных и создание таблиц.
+
+    Создаёт таблицы и добавляет пользователя-администратора,
+    если такой пользователь ещё не существует.
+    """
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
