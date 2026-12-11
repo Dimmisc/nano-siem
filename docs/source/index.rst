@@ -25,3 +25,10 @@ documentation for details.
    modules/crud_event
    modules/crud_alert
    modules/validation
+   modules/worker
+   modules/engine
+   modules/parser
+   modules/parsing_nginx
+   modules/parsing_ssh
+   modules/events
+   modules/alerts
