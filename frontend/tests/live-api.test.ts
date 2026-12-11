@@ -1,6 +1,6 @@
 ﻿import {afterEach, expect, it, vi} from 'vitest';
 import {createApi} from '../src/api';
-import {mapSource, formatTime} from '../src/live';
+import {mapSource, formatTime, mapEvent, loadLiveData} from '../src/live';
 
 afterEach(() => {
     vi.unstubAllGlobals();
@@ -89,4 +89,66 @@ it('uses a secure WebSocket for HTTPS', () => {
 
     expect(addEventListener)
         .toHaveBeenCalledWith('message', callback);
+});
+
+
+it('maps SSH authentication results', () => {
+    const event = {
+        source: 'ssh_auth',
+        event_type: 'ssh_auth_success',
+        ts: new Date().toISOString()
+    } as Parameters<typeof mapEvent>[0];
+
+    expect(mapEvent(event).result).toBe('Успешный вход');
+    expect(mapEvent({
+        ...event,
+        event_type: 'ssh_auth_failure'
+    }).result).toBe('Ошибка входа');
+});
+
+it('loads more than 500 events using pagination', async () => {
+    const now = new Date().toISOString();
+    const events = Array.from({length: 501}, (_, i) => ({
+        id: String(i),
+        ts: now,
+        source: 'ssh_auth'
+    }));
+
+    vi.stubGlobal('fetch', vi.fn(async (url: URL) => ({
+        ok: true,
+        json: async () => url.pathname.endsWith('/events')
+            ? events.slice(
+                Number(url.searchParams.get('offset')),
+                Number(url.searchParams.get('offset')) + 500
+            )
+            : []
+    })));
+
+    const data = await loadLiveData('http://localhost:8000');
+    expect(data.dashboard.totalEvents).toBe(501);
+});
+
+it('counts attack occurrences rather than groups', async () => {
+    const now = new Date().toISOString();
+
+    vi.stubGlobal('fetch', vi.fn(async (url: URL) => ({
+        ok: true,
+        json: async () => url.pathname.endsWith('/alerts')
+            ? [{
+                id: 'alert-1',
+                rule_id: 'SSH_BRUTEFORCE',
+                count: 11,
+                severity: 'high',
+                status: 'new',
+                event_ids: [],
+                created_at: now,
+                last_seen: now
+            }]
+            : []
+    })));
+
+    const data = await loadLiveData('http://localhost:8000');
+    expect(data.dashboard.distribution).toEqual([
+        {type: 'SSH Brute Force', count: 11}
+    ]);
 });

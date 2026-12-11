@@ -43,7 +43,15 @@ export function mapEvent(event: ApiEvent) {
         ip: event.src_ip,
         action: [event.method, event.path]
             .filter(Boolean).join(' ') || event.source,
-        result: event.status?.toString() ?? '—',
+        result: event.source === 'ssh_auth'
+            ? ({
+                ssh_auth_success: 'Успешный вход',
+                ssh_auth_failure: 'Ошибка входа',
+                ssh_invalid_user: 'Неизвестный пользователь',
+                ssh_disconnect: 'Отключение'
+            } as Record<string, string>)[event.event_type ?? '']
+                ?? 'Не определён'
+            : event.status?.toString() ?? '—',
         severity: 'unknown' as const,
         raw: event.raw
     };
@@ -74,8 +82,35 @@ export function mapAlert(alert: ApiAlert) {
 
 export async function loadLiveData(baseUrl: string) {
     const api = createApi(baseUrl);
+    const cutoff = Date.now() - 86400000;
+
+    async function getRecentEvents() {
+        const events = new Map<string, ApiEvent>();
+        const limit = 500;
+
+        for (let offset = 0; ; offset += limit) {
+            const page = await api.getEvents(limit, offset);
+            const previousSize = events.size;
+
+            for (const event of page) {
+                events.set(event.id, event);
+            }
+
+            if (page.length < limit ||
+                page.some(e => Date.parse(e.ts) < cutoff)) {
+                break;
+            }
+
+            if (events.size === previousSize) {
+                throw new Error('Event pagination did not advance');
+            }
+        }
+
+        return [...events.values()];
+    }
+
     const [rawEvents, rawAlerts] = await Promise.all([
-        api.getEvents(),
+        getRecentEvents(),
         api.getAlerts()
     ]);
 
@@ -125,7 +160,7 @@ export async function loadLiveData(baseUrl: string) {
     const counts = new Map<AttackType, number>();
 
     for (const alert of periodAlerts) {
-        counts.set(alert.type, (counts.get(alert.type) ?? 0) + 1);
+        counts.set(alert.type, (counts.get(alert.type) ?? 0) + alert.count);
     }
 
     const dashboard: DashboardData = {

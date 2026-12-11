@@ -12,6 +12,7 @@ export interface ApiEvent {
     id: string;
     ts: string;
     source: EventSource;
+    event_type?: string;
     host: string;
     src_ip: string;
     raw: string;
