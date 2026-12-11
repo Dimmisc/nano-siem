@@ -8,15 +8,17 @@ from typing import Optional
 from app.schemas.schemas import EventCreate
 
 NGINX_ACCESS_PATTERN = re.compile(
-    r"^(?P<ip>\S+)\s+"  # IP-адрес клиента
-    r"(?P<ident>\S+)\s+"  # ident (почти всегда "-")
-    r"(?P<user>\S+)\s+"  # имя авторизованного пользователя (Basic Auth)
-    r"\[(?P<timestamp>[^\]]+)\]\s+"  # дата и время запроса
-    r'"(?P<request>[^"]*)"\s+'  # строка HTTP-запроса
-    r"(?P<status>\d{3})\s+"  # HTTP-код ответа
-    r"(?P<bytes>\d+|-)\s+"  # размер ответа в байтах
-    r'"(?P<referer>[^"]*)"\s+'  # URL источника перехода
-    r'"(?P<user_agent>[^"]*)"'  # User-Agent клиента
+    r"^(?P<ip>\S+)\s+"
+    r"(?P<ident>\S+)\s+"
+    r"(?P<user>\S+)\s+"
+    r"\[(?P<timestamp>[^\]]+)\]\s+"
+    r'"(?P<request>[^"]*)"\s+'
+    r"(?P<status>\d{3})\s+"
+    r"(?P<bytes>\d+|-)\s+"
+    r'"(?P<referer>[^"]*)"\s+'
+    r'"(?P<user_agent>[^"]*)"'
+    r'(?:\s+"(?P<body_raw>[^"]*)")?'
+    r'(?:\s+"(?P<upstream>[^"]*)")?'
 )
 
 NGINX_ERROR_HEADER_PATTERN = re.compile(
@@ -27,8 +29,23 @@ NGINX_ERROR_HEADER_PATTERN = re.compile(
     r"(?P<rest>.+)$"
 )
 
+NGINX_HEX_ESCAPE = re.compile(r"\\x([0-9a-fA-F]{2})")
 CLIENT_PATTERN = re.compile(r",\s+client:\s+(?P<ip>[^,\s]+)")
 REQUEST_PATTERN = re.compile(r',\s+request:\s+"(?P<request>[^"]*)"')
+
+
+def _decode_nginx_body(raw_body: Optional[str]) -> Optional[str]:
+    """Декодирует шестнадцатеричные escape-последовательности Nginx.
+
+    Args:
+        raw_body (Optional[str]): Исходное содержимое тела запроса.
+
+    Returns:
+        Optional[str]: Декодированное тело или None для пустого значения.
+    """
+    if not raw_body or raw_body == "-":
+        return None
+    return NGINX_HEX_ESCAPE.sub(lambda m: chr(int(m.group(1), 16)), raw_body)
 
 
 def _split_request(
@@ -119,6 +136,7 @@ def parse_nginx_access_log(
         host=host,
         src_ip=data["ip"],
         username=None if data["user"] == "-" else data["user"],
+        message=_decode_nginx_body(data.get("body_raw")),
         raw=line,
         dedup_key=_make_dedup_key(host, "nginx_access", line, seq),
         method=method,
