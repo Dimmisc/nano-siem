@@ -2,7 +2,7 @@
 
 ## Technologies
 
-React, TypeScript, Vite, Vitest, REST API, WebSocket.
+React, TypeScript, Vite, REST API, WebSocket.
 
 ## Application modes
 
@@ -34,17 +34,14 @@ The backend must be running at the specified address.
 - Periodic data refresh.
 - Alert acknowledgement.
 
-## Testing
+## Build
 
-    npm test
     npm run build
 
-17 automated frontend tests passed locally.
 
 ## Limitations
 
 Dashboard statistics are calculated from the API sample.
-API and WebSocket mocks are used in automated tests.
 Full integration testing is required.
 
 ## Author

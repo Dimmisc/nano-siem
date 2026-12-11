@@ -7,7 +7,7 @@
 - React, TypeScript, Vite.
 - FastAPI, Python, asyncio.
 - REST API, WebSocket, Redis.
-- Pytest, Vitest.
+- Pytest.
 
 ### Функциональность
 
@@ -36,7 +36,6 @@ uv run --locked pytest tests/test_websocket.py
 
 ```bash
 npm ci
-npm test
 npm run build
 ```
 
