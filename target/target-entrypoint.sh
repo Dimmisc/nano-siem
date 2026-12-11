@@ -2,6 +2,7 @@
 
 
 echo "--- Запуск автотестов для target ---"
+sleep 5
 cd /app
 uv run python -m pytest tests/
 
@@ -14,5 +15,5 @@ fi
 
 echo "--- Тесты пройдены успешно! ---"
 echo "--- Запуск контейнера target ---"
-
+sleep 5
 exec "$@"

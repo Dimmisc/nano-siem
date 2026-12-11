@@ -27,7 +27,22 @@ stop_event = threading.Event()
 
 
 class FileOffsets:
+    """Класс для получения и изменения позиции агента в файлах логов.
+
+    Изменяет и получает позицию в файлах nginx- и ssh-логов, с которой
+    агент начнёт чтение. Для предотвращения одновременной записи из двух
+    потоков в один и тот же файл используется `threading.Lock`.
+    """
+
     def __init__(self, base_dir):
+        """Инициализирует объект для работы со смещениями файлов.
+
+        Args:
+            base_dir (str): Путь к базовой директории
+                с файлами смещений.
+        Raises:
+
+        """
         self._path = base_dir
         self._lock = threading.Lock()
         self._data: dict[str, int] = {}
@@ -40,10 +55,30 @@ class FileOffsets:
             self._data = {}
 
     def get_offset(self, file_path: str) -> int:
+        """Возвращает позицию для указанного файла
+        ``file_path``, начиная с которой агент должен читать
+        файл логов.
+
+        Args:
+            file_path (str): Путь к файлу логов, который используется
+                в качестве ключа для получения значения
+                смещения в файле.
+
+        Returns:
+            int: Смещение в указанном файде логов.
+        """
         with self._lock:
             return self._data.get(file_path, 0)
 
     def set_offset(self, file_path: str, offset: int):
+        """Устанавливает новое значение смещения в файле логов.
+
+        Args:
+            file_path: Путь к файлу логов, который
+                используется в качестве ключа для получения
+                значения смещения в файле.
+            offset (int): Новое значение смещения в файле логов.
+        """
         with self._lock:
             self._data[file_path] = offset
             try:
@@ -57,6 +92,18 @@ file_offsets = FileOffsets("file_offsets.json")
 
 
 def send_batch(source: str, batch_list: list[str]):
+    """Отправляет батчи логов на эндпоинт SOC-сервиса для
+    дальнейшего парсинга.
+
+    Формируется ``payload`` для отправки на эндпоинт SOC-сервиса.
+    ``payload`` включает в себя имя хоста, на котором работает агент,
+    тип логов (nginx,ssh) и батч логов.
+
+    Args:
+        source (str): Тип логов, помещённых в батч (nginx, ssh).
+        batch_list (list[str]): Батч логов определённого типа
+            (nginx, ssh).
+    """
     payload = {
         "hostname": HOSTNAME,
         "source": source,
@@ -80,6 +127,20 @@ def send_batch(source: str, batch_list: list[str]):
 
 
 def tail_file(file_path: str, source: str):
+    """Читает файл логов nginx или ssh в режиме реального времени.
+
+    Получает текущую позицию в файле с помощью экземпляра
+    ``file_offsets``.
+    Пока не послан сигнал о прекращении, читает файл ``file_path``
+    с учётом смещения и вызывает функцию ``send_batch`` для отправки
+    батчей логов.
+
+    Args:
+        file_path: Путь к файлу логов, который используется в качестве
+            ключа для получения значения смещения в файле.
+        source: Тип логов, помещённых в батч (например,
+            ``nginx``, ``ssh``).
+    """
     batch_list = []
     last_batch_flush = time.time()
     while not os.path.exists(file_path) and stop_event.is_set() == False:
@@ -116,7 +177,7 @@ def tail_file(file_path: str, source: str):
                 batch_list = []
                 last_batch_flush = time.time()
 
-            time.sleep(0.1)
+            time.sleep(0.05)
             continue
 
         if batch_list:
@@ -132,6 +193,7 @@ def event_handler(signum, frame):
 
 
 def main():
+    """Функция запуска агента."""
     signal.signal(signal.SIGTERM, event_handler)
     signal.signal(signal.SIGINT, event_handler)
     threads = [threading.Thread(target=tail_file, args=(

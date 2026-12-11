@@ -2,6 +2,7 @@
 
 
 echo "--- Запуск автотестов для agent ---"
+sleep 5
 cd /app || exit 1
 python -m pytest agent/tests/
 
@@ -14,5 +15,5 @@ fi
 
 echo "--- Тесты пройдены успешно! ---"
 echo "--- Запуск контейнера agent ---"
-
+sleep 5
 exec "$@"

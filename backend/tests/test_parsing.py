@@ -12,6 +12,7 @@ from app.parsing.ssh import parse_ssh_auth_log
 from app.schemas.schemas import RawLogBatch
 
 
+
 def test_parse_nginx_access_success() -> None:
     """Проверяет разбор корректной строки nginx access.log с query-параметрами."""
     line = (
@@ -172,3 +173,5 @@ def test_parse_batch_dedup_and_stats() -> None:
     assert parsed.skipped == 1
     assert parsed.errors == 0
     assert parsed.events[0].dedup_key != parsed.events[1].dedup_key
+
+

@@ -29,7 +29,7 @@ ALLOWED_ORIGINS = {
     for origin in os.getenv(
         "WS_ALLOWED_ORIGINS",
         "http://localhost:5173,http://127.0.0.1:5173,"
-        "http://127.0.0.1:3000,http://localhost:3000"
+        "http://127.0.0.1:3000,http://localhost:3000,"
         "http://localhost:4173,http://127.0.0.1:4173",
     ).split(",")
     if origin.strip()
@@ -40,7 +40,7 @@ class ConnectionManager:
     """Управляет активными подключениями WebSocket.
 
     Attributes:
-        active_connections (set[WebSocket]): Активные подключения клиентов.
+        active_connections (set[WebSocket]): Подключения клиентов.
     """
 
     def __init__(self) -> None:
@@ -81,7 +81,12 @@ class ConnectionManager:
         except (TimeoutError, RuntimeError, OSError, WebSocketDisconnect):
             self.disconnect(websocket)
 
-            with suppress(TimeoutError, RuntimeError, OSError, WebSocketDisconnect):
+            with suppress(
+                TimeoutError,
+                RuntimeError,
+                OSError,
+                WebSocketDisconnect,
+            ):
                 await asyncio.wait_for(
                     websocket.close(code=1011),
                     timeout=2,

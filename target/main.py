@@ -16,6 +16,8 @@ DbSession = Annotated[AsyncSession, Depends(get_db_session)]
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    """Управляет жизненным циклом приложения,
+    инициализируя БД при запуске."""
     await create_db_and_tables()
     yield
 
@@ -30,6 +32,25 @@ async def login(session: DbSession,
                 login: str = Form(min_length=1),
                 password: str = Form(min_length=1),
                 ) -> dict[str, str]:
+    """Эндпоинт для входа пользователя в аккаунт.
+
+    Запрашивает из БД пользователя по логину и паролю
+    через ``AdminSevice``.
+
+    Args:
+        session (DbSession): Активная асинхронная сессия базы данных.
+            Получаем с помощью ``Depends`` от функции
+            ``get_db_session``.
+        login (str): Введённый пользователем логин.
+        password (str): Введённый пользователем пароль.
+
+    Returns:
+        dict[str, str]: Словарь с сообщением об успешном входе, если
+            пользователь с указанными данными найден.
+
+    Raises:
+        HTTPException: Если пользователь ввёл неверный логин или пароль.
+    """
     # if login != settings.USER_LOGIN or password != settings.USER_PASS:
     #     raise HTTPException(
     #         status_code=401, detail="Неверный логин или пароль")
@@ -44,6 +65,23 @@ async def login(session: DbSession,
 
 @app.get("/api/search")
 async def search_users(session: DbSession, login: Annotated[str, Query(min_length=1)]):
+    """Эндпоинт для поиска пользователей по логину.
+
+    Запрашивает из БД пользователей, чей логин включает в
+    себя переданную подстроку ``login``. Для получения
+    данных используется класс ``AdminSevice``.
+
+    Args:
+        session (DbSession): Активная асинхронная сессия базы данных.
+            Получаем с помощью ``Depends`` от функции
+            ``get_db_session``.
+        login (str): Подстрока для поиска по логину пользователя.
+
+    Returns:
+        dict[str, list[dict[str, Any]]]: Словарь с ключом ``"users"``,
+            содержащий список словарей с данными
+            найденных пользователей.
+    """
     output = await AdminSevice.get_users_by_login(session, login)
     converted_output = [dict(result._mapping) for result in output]
     return {"users": converted_output}

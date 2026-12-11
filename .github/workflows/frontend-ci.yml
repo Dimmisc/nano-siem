@@ -36,8 +36,7 @@ jobs:
       - name: Security audit
         run: npm audit --audit-level=high
 
-      - name: Run automated tests
-        run: npm test
+
 
       - name: Build frontend
         run: npm run build

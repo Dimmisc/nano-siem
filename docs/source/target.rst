@@ -10,6 +10,7 @@ Subpackages
    :maxdepth: 4
 
    target.database
+   target.tests
 
 Submodules
 ----------

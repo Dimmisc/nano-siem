@@ -17,3 +17,11 @@ documentation for details.
    
    target-modules
    agent-modules
+   websocket
+   modules/main
+   modules/ingest
+   modules/deps
+   modules/base
+   modules/crud_event
+   modules/crud_alert
+   modules/validation

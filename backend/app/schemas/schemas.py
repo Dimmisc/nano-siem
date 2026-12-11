@@ -12,16 +12,23 @@ RuleIDType = Literal[
     "SSH_COMPROMISE",
     "WEB_SCAN",
     "VULN_PATH",
+    "SQLI",
 ]
 
 RawSourceType = Literal[
     "nginx",
     "ssh",
+    "sqli",
+    "sql_query",
+    "sql_error",
+    "sql_auth_failure",
     "nginx_access",
     "nginx_error",
     "ssh_auth",
 ]
-EventSourceType = Literal["nginx_access", "nginx_error", "ssh_auth"]
+
+
+EventSourceType = Literal["nginx_access", "nginx_error", "ssh_auth", "sql"]
 EventType = Literal[
     "http_request",
     "nginx_error",
@@ -29,6 +36,10 @@ EventType = Literal[
     "ssh_auth_success",
     "ssh_invalid_user",
     "ssh_disconnect",
+    "sqli",
+    "sql_query",
+    "sql_error",
+    "sql_auth_failure",
     "other",
 ]
 SeverityType = Literal["low", "medium", "high", "critical"]
@@ -58,9 +69,10 @@ class EventCreate(BaseModel):
         id (UUID): Идентификатор события.
         ts (datetime): Время события из лога (или время обработки
             при отсутствии в логе).
-        source (EventSourceType): Нормализованный источник лога.
-        event_type (EventType): Классифицированный тип события
-            для правил детектора.
+        source (EventSourceType): Нормализованный источник лога, включая
+            Nginx и SQL-события.
+        event_type (EventType): Классифицированный тип события для правил
+            детектора, включая SQL-инъекции и SQL-ошибки.
         host (str): Имя хоста (до 64 символов).
         src_ip (str | None): Валидный IPv4 или IPv6 адрес клиента
             (если присутствует в логе).

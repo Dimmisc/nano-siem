@@ -21,11 +21,13 @@ class RuleMatchConfig(BaseModel):
     """Условия фильтрации событий, к которым применяется правило.
 
     Attributes:
+        sources (list[str] | None): Допустимые источники событий.
         source (str | None): Требуемый источник события.
         event_type (str | None): Требуемый тип события.
         statuses (list[int] | None): Допустимые HTTP-коды ответа.
     """
 
+    sources: Optional[List[str]] = None
     source: Optional[str] = None
     event_type: Optional[str] = None
     statuses: Optional[List[int]] = None
@@ -127,6 +129,8 @@ class RuleEngine:
             return False
         if match_cfg.statuses is not None and event.status not in match_cfg.statuses:
             return False
+        if match_cfg.sources is not None and event.source not in match_cfg.sources:
+            return False
         return True
 
     async def evaluate(self, event: EventCreate) -> List[AlertCreate]:
@@ -158,7 +162,7 @@ class RuleEngine:
                     count = int(await self.redis.incr(key))
                     if count == 1:
                         await self.redis.expire(key, rule.window_seconds)
-                    if count >= rule.threshold:
+                    if count % rule.threshold == 0:
                         triggered_detail = (
                             f"Попыток: {count} за {rule.window_seconds}с "
                             f"(user={event.username or '—'})"
@@ -186,7 +190,7 @@ class RuleEngine:
                             if await self.redis.ttl(key) == -1:
                                 await self.redis.expire(key, rule.window_seconds)
                             unique_count = int(await self.redis.scard(key))
-                            if unique_count >= rule.threshold:
+                            if unique_count == rule.threshold:
                                 triggered_detail = (
                                     f"Уникальных значений "
                                     f"({rule.unique_field}): {unique_count} "

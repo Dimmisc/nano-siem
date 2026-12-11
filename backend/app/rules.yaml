@@ -55,3 +55,20 @@ rules:
       - '(?i)/admin'
       - '(?i)/actuator'
       - '(?i)\.(bak|tar\.gz|zip)$'
+  - id: SQLI
+    enabled: true
+    type: regex_any
+    severity: high
+    title: "Попытка SQL-инъекции"
+    description: "Обнаружены сигнатуры boolean-based или UNION-based SQLi"
+    match:
+      source: nginx_access
+    fields: [path, query, user_agent, referer, message]
+    patterns:
+      - '(?i)\bunion\b[\s/+*]+(?:all[\s/+*]+)?\bselect\b'
+      - '(?i)\border\s+by\s+\d+\s*(?:--|#|/\*)'
+      - '(?i)(\bselect\b.+\bfrom\b|\binformation_schema\b|\bsqlite_master\b|\bpg_catalog\b)'
+      - '(?i)(?:[\x27"\)]|\b)(?:or|and)\b\s+(?:not\s+)?\(?(?:\x27[^\x27]*\x27|"[^"]*"|\d+)\)?\s*(?:=|!=|<>|<|>)\s*\(?(?:\x27[^\x27]*\x27|"[^"]*"|\d+)\)?'
+      - '(?i)[\x27"\)]\s*(?:or|and)\b\s+(?:true|false|1|0)\b'
+      - '(?i)(\x27\s*(?:--|#|/\*)|;\s*(?:drop|delete|alter|truncate|insert|update)\b)'
+      - '(?i)(sleep\s*\(|pg_sleep\s*\(|benchmark\s*\(|waitfor\s+delay|\bsqlmap\b)'

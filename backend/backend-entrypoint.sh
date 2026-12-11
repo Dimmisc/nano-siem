@@ -2,6 +2,7 @@
 
 
 echo "--- Запуск автотестов для  backend---"
+sleep 5
 uv run python -m pytest tests/
 
 PYTEST_EXIT_CODE=$?
@@ -13,5 +14,5 @@ fi
 
 echo "--- Тесты пройдены успешно! ---"
 echo "--- Запуск контейнеров soc-api и soc-worker ---"
-
+sleep 5
 exec "$@"

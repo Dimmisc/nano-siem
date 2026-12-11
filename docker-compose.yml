@@ -94,11 +94,6 @@ services:
     profiles: ["attacker"] 
     networks:
       - target-net
-    depends_on:
-      nginx-server:
-        condition: service_started
-      ssh-server:
-        condition: service_started
     restart: "no"
 
   agent:
