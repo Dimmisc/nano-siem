@@ -40,7 +40,7 @@ class ConnectionManager:
     """Управляет активными подключениями WebSocket.
 
     Attributes:
-        active_connections (set[WebSocket]): Активные подключения клиентов.
+        active_connections (set[WebSocket]): Подключения клиентов.
     """
 
     def __init__(self) -> None:
