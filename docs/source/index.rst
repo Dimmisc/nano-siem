@@ -32,3 +32,4 @@ documentation for details.
    modules/parsing_ssh
    modules/events
    modules/alerts
+   
