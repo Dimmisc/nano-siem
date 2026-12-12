@@ -1,0 +1,74 @@
+rules:
+  - id: SSH_BRUTEFORCE
+    enabled: true
+    type: threshold
+    severity: high
+    title: "Попытка подбора пароля SSH"
+    description: "Превышен порог неудачных попыток входа по SSH"
+    match:
+      source: ssh_auth
+      event_type: ssh_auth_failure
+    redis_key: "bf:ssh:{src_ip}"
+    threshold: 5
+    window_seconds: 60
+
+  - id: SSH_COMPROMISE
+    enabled: true
+    type: sequence
+    severity: critical
+    title: "Возможная компрометация SSH после брутфорса"
+    description: "Успешный вход по SSH после серии неудачных попыток с того же IP"
+    match:
+      source: ssh_auth
+      event_type: ssh_auth_success
+    require_prior_key: "bf:ssh:{src_ip}"
+    min_prior_count: 3
+
+  - id: WEB_SCAN
+    enabled: true
+    type: unique_threshold
+    severity: medium
+    title: "Сканирование веб-приложения (перебор путей)"
+    description: "Множественные запросы к несуществующим или запрещённым ресурсам"
+    match:
+      source: nginx_access
+      statuses: [403, 404]
+    redis_key: "scan:web:{src_ip}"
+    unique_field: path
+    threshold: 15
+    window_seconds: 60
+
+  - id: VULN_PATH
+    enabled: true
+    type: regex_any
+    severity: medium
+    title: "Обращение к чувствительному или уязвимому пути"
+    description: "Запрос к скрытым файлам, админкам или бэкапам"
+    match:
+      source: nginx_access
+    fields: [path]
+    patterns:
+      - '(?i)^/\.env'
+      - '(?i)^/\.git'
+      - '(?i)/wp-login\.php'
+      - '(?i)/phpmyadmin'
+      - '(?i)/admin'
+      - '(?i)/actuator'
+      - '(?i)\.(bak|tar\.gz|zip)$'
+  - id: SQLI
+    enabled: true
+    type: regex_any
+    severity: high
+    title: "Попытка SQL-инъекции"
+    description: "Обнаружены сигнатуры boolean-based или UNION-based SQLi"
+    match:
+      source: nginx_access
+    fields: [path, query, user_agent, referer, message]
+    patterns:
+      - '(?i)\bunion\b[\s/+*]+(?:all[\s/+*]+)?\bselect\b'
+      - '(?i)\border\s+by\s+\d+\s*(?:--|#|/\*)'
+      - '(?i)(\bselect\b.+\bfrom\b|\binformation_schema\b|\bsqlite_master\b|\bpg_catalog\b)'
+      - '(?i)(?:[\x27"\)]|\b)(?:or|and)\b\s+(?:not\s+)?\(?(?:\x27[^\x27]*\x27|"[^"]*"|\d+)\)?\s*(?:=|!=|<>|<|>)\s*\(?(?:\x27[^\x27]*\x27|"[^"]*"|\d+)\)?'
+      - '(?i)[\x27"\)]\s*(?:or|and)\b\s+(?:true|false|1|0)\b'
+      - '(?i)(\x27\s*(?:--|#|/\*)|;\s*(?:drop|delete|alter|truncate|insert|update)\b)'
+      - '(?i)(sleep\s*\(|pg_sleep\s*\(|benchmark\s*\(|waitfor\s+delay|\bsqlmap\b)'
